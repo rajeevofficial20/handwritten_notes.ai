@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ScribNote AI — AI Handwritten Exam Notes Generator</title>
-  <meta name="google-site-verification" content="RVL9TQoz3pCHyWlgNU_QxsrzymNfqz9Wu-u7iWErUVo" />
-  <meta name="description" content="Turn any topic or syllabus into realistic handwritten exam notes PDF instantly with ScribNote AI." />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -477,10 +475,27 @@
     <section id="view-library" class="hidden space-y-6">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">Interview &amp; Exam Notes Library</h1>
-          <p class="text-sm text-zinc-500 mt-1">Ready-made handwritten packs with free previews and interactive practice quizzes.</p>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">Free Practice Quizzes &amp; Notes Previews</h1>
+          <p class="text-sm text-zinc-500 mt-1">100% Free AI-powered random quizzes (10–20 fresh MCQs every time) + free handwritten previews.</p>
         </div>
-        <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">All 4 Packs Bundle · ₹199</span>
+        <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">100% Free Unlimited Quizzes</span>
+      </div>
+
+      <!-- Custom Topic AI Quiz Bar -->
+      <div class="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 shadow-xs space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-indigo-600">Generate Free Random AI Quiz on Any Topic</div>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input type="text" id="customQuizTopicInput" placeholder="Enter any topic (e.g. DBMS, Class 10 Science, Python, Indian History)..." class="flex-1 rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+          <select id="customQuizCountSelect" class="rounded-xl border border-zinc-200 px-3 py-2.5 text-sm bg-white font-semibold text-zinc-700 focus:outline-none focus:border-indigo-500">
+            <option value="10">10 Questions</option>
+            <option value="15" selected>15 Questions</option>
+            <option value="20">20 Questions</option>
+          </select>
+          <button type="button" id="startCustomQuizBtn" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors flex items-center justify-center gap-1.5 shrink-0">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            Start Free Quiz
+          </button>
+        </div>
       </div>
 
       <div id="libraryGrid" class="grid sm:grid-cols-2 lg:grid-cols-2 gap-5"></div>
@@ -497,7 +512,7 @@
         <p class="text-sm text-zinc-500">Pay directly via any UPI app — no Razorpay needed. 1 credit = 1 handwritten PDF page. Credits never expire.</p>
       </div>
 
-     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-2xl border border-zinc-200 p-5 flex flex-col justify-between space-y-5">
           <div>
             <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold mb-3">Try now</span>
@@ -715,15 +730,19 @@
 
   <!-- ==================== MODAL: PRACTICE QUIZ ==================== -->
   <div id="quizModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-zinc-200 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl border border-zinc-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 sticky top-0 bg-white pb-3 border-b border-zinc-100 z-10">
         <div>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Practice Quiz</span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Free AI Random Quiz</span>
           <h3 id="quizModalTitle" class="text-lg font-extrabold text-zinc-900">Operating Systems</h3>
         </div>
-        <button type="button" id="closeQuizBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
+        <div class="flex items-center gap-2">
+          <span id="quizScoreBadge" class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">Score: 0 / 0</span>
+          <button type="button" id="regenerateQuizBtn" class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-indigo-600 transition-colors">New Random Quiz</button>
+          <button type="button" id="closeQuizBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
       </div>
       <div id="quizBody" class="space-y-4"></div>
     </div>
@@ -1623,7 +1642,7 @@ Return strictly valid JSON with keys:
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <span class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold tracking-wide">${pack.tag}</span>
-              <span class="text-base font-extrabold text-zinc-900">${pack.price}</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-extrabold">FREE</span>
             </div>
             <h3 class="text-lg font-extrabold text-zinc-900">${pack.title}</h3>
             <p class="text-sm text-zinc-600">${pack.subtitle}</p>
@@ -1641,17 +1660,21 @@ Return strictly valid JSON with keys:
       `).join('');
     }
 
-    function openQuizModal(packId) {
-      const pack = LIBRARY_PACKS.find(p => p.id === packId);
-      if (!pack) return;
-      document.getElementById('quizModalTitle').textContent = pack.title;
+    let activeQuizMeta = { topic: '', count: 15, fallback: [] };
+    let quizScore = 0;
+    let quizTotal = 0;
+
+    function renderQuizQuestions(questions) {
+      quizScore = 0;
+      quizTotal = questions.length;
+      document.getElementById('quizScoreBadge').textContent = `Score: 0 / ${quizTotal}`;
       const body = document.getElementById('quizBody');
-      body.innerHTML = pack.quiz.map((item, qIdx) => `
+      body.innerHTML = questions.map((item, qIdx) => `
         <div class="rounded-xl border border-zinc-200 p-4 space-y-2.5" data-quiz-card="${qIdx}">
           <p class="text-sm font-bold text-zinc-900">${qIdx + 1}. ${escapeHtml(item.q)}</p>
           <div class="space-y-1.5">
-            ${item.options.map((opt, oIdx) => `
-              <button type="button" data-q="${qIdx}" data-o="${oIdx}" data-ans="${item.ans}" data-exp="${escapeHtml(item.exp)}" class="quiz-opt-btn w-full text-left px-3 py-2 rounded-lg border border-zinc-200 text-xs sm:text-sm text-zinc-700 hover:bg-zinc-50 transition-colors">
+            ${(item.options || []).map((opt, oIdx) => `
+              <button type="button" data-q="${qIdx}" data-o="${oIdx}" data-ans="${item.ans}" data-exp="${escapeHtml(item.exp || '')}" class="quiz-opt-btn w-full text-left px-3 py-2 rounded-lg border border-zinc-200 text-xs sm:text-sm text-zinc-700 hover:bg-zinc-50 transition-colors">
                 ${String.fromCharCode(65 + oIdx)}. ${escapeHtml(opt)}
               </button>
             `).join('')}
@@ -1659,7 +1682,54 @@ Return strictly valid JSON with keys:
           <p id="quizExp-${qIdx}" class="hidden text-xs font-medium rounded-lg p-2.5"></p>
         </div>
       `).join('');
+    }
+
+    async function launchAiQuiz(topic, count = 15, fallbackQuestions = []) {
+      activeQuizMeta = { topic, count, fallback: fallbackQuestions };
+      document.getElementById('quizModalTitle').textContent = `${topic} (${count} Qs)`;
+      document.getElementById('quizScoreBadge').textContent = `Score: 0 / ${count}`;
+      document.getElementById('quizBody').innerHTML = `
+        <div class="py-12 text-center space-y-3">
+          <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-indigo-50 text-indigo-600">
+            <i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+          </div>
+          <p class="text-sm font-bold text-zinc-800">Generating ${count} fresh random questions with Gemini AI...</p>
+          <p class="text-xs text-zinc-500">Every click creates a brand-new set of MCQs for free.</p>
+        </div>
+      `;
       document.getElementById('quizModal').classList.remove('hidden');
+      refreshIcons();
+
+      try {
+        const res = await fetch('/api/quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, count })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.questions) && data.questions.length) {
+            renderQuizQuestions(data.questions);
+            return;
+          }
+        }
+      } catch (e) {
+        // Fallback below
+      }
+
+      if (fallbackQuestions.length) {
+        renderQuizQuestions(fallbackQuestions);
+        showToast('Showing offline sample quiz (AI busy).');
+      } else {
+        document.getElementById('quizBody').innerHTML = `<p class="text-sm text-rose-600 text-center py-8">Could not generate quiz right now. Please try again.</p>`;
+      }
+    }
+
+    function openQuizModal(packId) {
+      const pack = LIBRARY_PACKS.find(p => p.id === packId);
+      if (!pack) return;
+      const count = Number(document.getElementById('customQuizCountSelect')?.value) || 15;
+      launchAiQuiz(pack.title, count, pack.quiz);
     }
 
     // ==================== HELPERS ====================
@@ -2063,7 +2133,27 @@ Return strictly valid JSON with keys:
         expEl.className = chosen === ans
           ? 'text-xs font-medium rounded-lg p-2.5 bg-emerald-50 text-emerald-800'
           : 'text-xs font-medium rounded-lg p-2.5 bg-amber-50 text-amber-900';
+        if (chosen === ans) {
+          quizScore += 1;
+          document.getElementById('quizScoreBadge').textContent = `Score: ${quizScore} / ${quizTotal}`;
+        }
         expEl.textContent = (chosen === ans ? 'Correct! ' : 'Not quite. ') + exp;
+      });
+
+      document.getElementById('regenerateQuizBtn').addEventListener('click', () => {
+        if (activeQuizMeta.topic) {
+          launchAiQuiz(activeQuizMeta.topic, activeQuizMeta.count, activeQuizMeta.fallback);
+        }
+      });
+
+      document.getElementById('startCustomQuizBtn').addEventListener('click', () => {
+        const topic = document.getElementById('customQuizTopicInput').value.trim();
+        if (!topic) {
+          showToast('Type a topic name first!');
+          return;
+        }
+        const count = Number(document.getElementById('customQuizCountSelect').value) || 15;
+        launchAiQuiz(topic, count, []);
       });
 
       // Settings Modal
@@ -2146,25 +2236,33 @@ Return strictly valid JSON with keys:
         return;
       }
 
-      const { data: prof } = await sb
+      let { data: prof } = await sb
         .from('profiles')
         .select('*')
         .eq('id', session.user.id)
-        .single();
+        .maybeSingle();
 
-      if (prof) {
-        cloudProfile = prof;
-        state.currentUserEmail = prof.email;
-        state.users[prof.email] = {
-          name: prof.full_name || prof.email.split('@')[0],
-          email: prof.email,
-          credits: prof.credits
+      if (!prof) {
+        // Fallback if profile row wasn't readable yet
+        prof = {
+          id: session.user.id,
+          email: session.user.email,
+          full_name: session.user.user_metadata?.full_name || session.user.email.split('@')[0],
+          credits: 5,
+          is_admin: false
         };
-        const cfg = window.SCRIBNOTE_CONFIG || {};
-        const isAdmin = !!prof.is_admin || (cfg.ADMIN_EMAIL && prof.email.toLowerCase() === cfg.ADMIN_EMAIL.toLowerCase());
-        document.getElementById('openAdminBtn').classList.toggle('hidden', !isAdmin);
-        document.getElementById('pricingOpenAdminBtn').classList.toggle('hidden', !isAdmin);
       }
+
+      cloudProfile = prof;
+      state.currentUserEmail = prof.email;
+      state.users[prof.email] = {
+        name: prof.full_name || prof.email.split('@')[0],
+        email: prof.email,
+        credits: prof.credits
+      };
+      const isAdmin = !!prof.is_admin;
+      document.getElementById('openAdminBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('pricingOpenAdminBtn').classList.toggle('hidden', !isAdmin);
 
       await refreshCloudPayments();
       updateSummary();
@@ -2208,13 +2306,18 @@ Return strictly valid JSON with keys:
         errEl.classList.add('hidden');
 
         if (state.authMode === 'signup') {
-          const { error } = await sb.auth.signUp({
+          const { data, error } = await sb.auth.signUp({
             email,
             password,
             options: { data: { full_name: name } }
           });
           if (error) {
             errEl.textContent = error.message;
+            errEl.classList.remove('hidden');
+            return;
+          }
+          if (!data.session) {
+            errEl.textContent = 'Email confirmation is ON in Supabase. Confirm your email inbox or turn OFF "Confirm email" in Supabase Auth settings.';
             errEl.classList.remove('hidden');
             return;
           }
