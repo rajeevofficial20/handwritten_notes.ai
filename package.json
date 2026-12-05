@@ -1,0 +1,6 @@
+{
+  "name": "scribnote-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI Handwritten Exam Notes Generator ready for Vercel deployment"
+}

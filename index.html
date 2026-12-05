@@ -1,0 +1,2346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScribNote AI — AI Handwritten Exam Notes Generator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Indie+Flower&family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #faf9f6;
+      --ink-blue: #1d4ed8;
+      --ink-black: #1f2937;
+      --ink-indigo: #312e81;
+      --ink-teal: #0f766e;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: #18181b;
+    }
+    .font-hand-caveat { font-family: 'Caveat', cursive; font-size: 1.32rem; line-height: 1.75rem; }
+    .font-hand-kalam { font-family: 'Kalam', cursive; font-size: 1.05rem; line-height: 1.75rem; }
+    .font-hand-patrick { font-family: 'Patrick Hand', cursive; font-size: 1.15rem; line-height: 1.75rem; }
+    .font-hand-indie { font-family: 'Indie Flower', cursive; font-size: 1.12rem; line-height: 1.75rem; }
+
+    /* Realistic Notebook Paper Textures */
+    .paper-ruled {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(90deg, transparent 54px, #fca5a5 54px, #fca5a5 55.5px, transparent 55.5px),
+        repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, #dbeafe 27px, #dbeafe 28px);
+      background-position: 0 0, 0 56px;
+    }
+    .paper-grid {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(to right, #e2e8f0 1px, transparent 1px),
+        linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .paper-cream {
+      background-color: #fdf8ee;
+      background-image:
+        linear-gradient(90deg, transparent 54px, #f59e0b66 54px, #f59e0b66 55.5px, transparent 55.5px),
+        repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, #e7dcc6 27px, #e7dcc6 28px);
+      background-position: 0 0, 0 56px;
+    }
+    .paper-blank {
+      background-color: #ffffff;
+    }
+
+    .notebook-sheet {
+      position: relative;
+      box-shadow: 0 10px 30px -10px rgba(24, 24, 27, 0.14), 0 1px 4px rgba(24, 24, 27, 0.06);
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      min-height: 760px;
+      overflow: hidden;
+    }
+    .sketch-box {
+      border: 1.8px dashed currentColor;
+      border-radius: 10px 4px 12px 5px / 5px 12px 4px 10px;
+      background: rgba(254, 249, 195, 0.35);
+    }
+    .highlighter {
+      background: linear-gradient(120deg, rgba(254, 240, 138, 0.72) 0%, rgba(254, 240, 138, 0.45) 100%);
+      padding: 0 4px;
+      border-radius: 3px;
+    }
+    .red-underline {
+      text-decoration: underline;
+      text-decoration-color: #dc2626;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 4px;
+    }
+    #upiQrBox img, #upiQrBox canvas {
+      margin: 0 auto;
+      border-radius: 8px;
+    }
+
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        padding: 0;
+        margin: 0;
+      }
+      .notebook-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        page-break-after: always;
+        break-after: page;
+        min-height: 1040px;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <button type="button" id="brandHomeBtn" class="flex items-center gap-2.5 text-left group shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-zinc-900 text-white flex items-center justify-center shadow-sm group-hover:bg-indigo-600 transition-colors">
+          <i data-lucide="pen-tool" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="font-extrabold text-zinc-900 text-base leading-none tracking-tight">ScribNote</div>
+          <div class="text-[11px] font-medium text-zinc-500 mt-0.5">AI Handwritten Notes</div>
+        </div>
+      </button>
+
+      <nav class="hidden md:flex items-center gap-1 bg-zinc-100/80 p-1 rounded-xl border border-zinc-200/60">
+        <button type="button" data-nav="home" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all">Home</button>
+        <button type="button" data-nav="generate" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all">Generate</button>
+        <button type="button" data-nav="library" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all">Library</button>
+        <button type="button" data-nav="pricing" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all">Pricing</button>
+      </nav>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button type="button" id="creditsBadgeBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition-colors">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-600"></i>
+          <span id="creditsCountLabel">20 credits</span>
+        </button>
+
+        <!-- Auth Button (Log in / User Pill) -->
+        <button type="button" id="authNavBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-indigo-600 transition-colors">
+          <i data-lucide="user" class="w-3.5 h-3.5"></i>
+          <span id="authNavLabel">Log in</span>
+        </button>
+
+        <!-- Admin UPI Approvals Button -->
+        <button type="button" id="openAdminBtn" class="relative p-2 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition-colors" title="Admin UPI Approvals">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span id="adminPendingDot" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <button type="button" id="openSettingsBtn" class="p-2 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition-colors" title="AI & UPI Settings">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+        </button>
+        <button type="button" id="mobileMenuBtn" class="md:hidden p-2 rounded-xl border border-zinc-200 text-zinc-700 hover:bg-zinc-100" aria-label="Menu">
+          <i data-lucide="menu" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Drawer -->
+    <div id="mobileNavDrawer" class="hidden md:hidden border-t border-zinc-200 bg-white px-4 py-3">
+      <div class="grid grid-cols-4 gap-1.5">
+        <button type="button" data-nav="home" class="nav-btn-mobile py-2 rounded-lg text-xs font-semibold text-center">Home</button>
+        <button type="button" data-nav="generate" class="nav-btn-mobile py-2 rounded-lg text-xs font-semibold text-center">Generate</button>
+        <button type="button" data-nav="library" class="nav-btn-mobile py-2 rounded-lg text-xs font-semibold text-center">Library</button>
+        <button type="button" data-nav="pricing" class="nav-btn-mobile py-2 rounded-lg text-xs font-semibold text-center">Pricing</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== VIEW: HOME ==================== -->
+    <section id="view-home" class="hidden space-y-12">
+      <div class="text-center max-w-3xl mx-auto pt-4 sm:pt-8 space-y-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200/70 text-indigo-700 text-xs font-semibold">
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          Instant PDF generation · 0% Fee Direct UPI Recharge
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-zinc-900 leading-tight">
+          Turn any topic into <span class="text-indigo-600">handwritten exam notes</span>
+        </h1>
+        <p class="text-zinc-600 text-base sm:text-lg max-w-2xl mx-auto">
+          Paste your syllabus or type topics one by one. Get clean, realistic handwritten notebook pages with highlighted formulas, examples, and instant PDF export.
+        </p>
+
+        <!-- Quick Topic Generator Bar -->
+        <div class="max-w-xl mx-auto pt-2">
+          <div class="flex flex-col sm:flex-row gap-2 bg-white p-2 rounded-2xl border border-zinc-200 shadow-sm">
+            <input type="text" id="homeQuickTopicInput" placeholder="Enter any topic (e.g. Cloud Computing, Ohm's Law)..." class="flex-1 px-3.5 py-2.5 text-sm rounded-xl focus:outline-none text-zinc-900 placeholder:text-zinc-400" />
+            <button type="button" id="homeQuickGenerateBtn" class="px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-semibold hover:bg-indigo-600 transition-colors flex items-center justify-center gap-2">
+              <i data-lucide="wand-2" class="w-4 h-4"></i>
+              Generate Notes
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+            <span class="text-xs text-zinc-400">Try:</span>
+            <button type="button" class="quick-pill px-2.5 py-1 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:border-indigo-400 hover:text-indigo-700 transition-colors" data-topic="Cloud Computing">Cloud Computing</button>
+            <button type="button" class="quick-pill px-2.5 py-1 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:border-indigo-400 hover:text-indigo-700 transition-colors" data-topic="Photosynthesis">Photosynthesis</button>
+            <button type="button" class="quick-pill px-2.5 py-1 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:border-indigo-400 hover:text-indigo-700 transition-colors" data-topic="Ohm's Law">Ohm's Law</button>
+            <button type="button" class="quick-pill px-2.5 py-1 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:border-indigo-400 hover:text-indigo-700 transition-colors" data-topic="Recursion in DSA">Recursion</button>
+            <button type="button" class="quick-pill px-2.5 py-1 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:border-indigo-400 hover:text-indigo-700 transition-colors" data-topic="French Revolution">French Revolution</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Feature Cards -->
+      <div class="grid sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl border border-zinc-200/80 p-5 space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="notebook-pen" class="w-5 h-5"></i>
+          </div>
+          <h3 class="font-bold text-zinc-900">Realistic Notebook Pages</h3>
+          <p class="text-sm text-zinc-600">Ruled, grid, cream, or blank exam paper with 4 realistic handwriting fonts and blue/black ballpen ink.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-zinc-200/80 p-5 space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <i data-lucide="file-down" class="w-5 h-5"></i>
+          </div>
+          <h3 class="font-bold text-zinc-900">1-Click Multi-Page PDF</h3>
+          <p class="text-sm text-zinc-600">Download clean A4 PDF files directly from your browser or print crisp exam revision sheets instantly.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-zinc-200/80 p-5 space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="qr-code" class="w-5 h-5"></i>
+          </div>
+          <h3 class="font-bold text-zinc-900">Free 0%-Fee UPI Setup</h3>
+          <p class="text-sm text-zinc-600">Accept direct GPay, PhonePe &amp; Paytm UPI payments with QR code + UTR verification — zero gateway fees.</p>
+        </div>
+      </div>
+
+      <!-- Preview CTA Banner -->
+      <div class="bg-zinc-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <h2 class="text-xl sm:text-2xl font-bold">Ready-made Interview &amp; Exam Packs</h2>
+          <p class="text-sm text-zinc-300">Explore Operating Systems, OOP, Computer Networks &amp; DSA notes with interactive quizzes.</p>
+        </div>
+        <button type="button" id="homeBrowseLibraryBtn" class="px-5 py-2.5 rounded-xl bg-white text-zinc-900 text-sm font-semibold hover:bg-indigo-50 transition-colors shrink-0">
+          Browse Library →
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: GENERATE ==================== -->
+    <section id="view-generate" class="space-y-6">
+      <!-- Sub-tabs: Generate | History -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex bg-white p-1 rounded-xl border border-zinc-200 shadow-xs">
+          <button type="button" id="subtabGenerateBtn" class="px-4 py-1.5 rounded-lg text-sm font-semibold bg-zinc-900 text-white transition-all">Generate</button>
+          <button type="button" id="subtabHistoryBtn" class="px-4 py-1.5 rounded-lg text-sm font-semibold text-zinc-600 hover:text-zinc-900 transition-all flex items-center gap-1.5">
+            History
+            <span id="historyCountPill" class="px-1.5 py-0.5 text-[11px] rounded-full bg-zinc-100 text-zinc-700">0</span>
+          </button>
+        </div>
+
+        <!-- Promo Banner Pill -->
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900">
+          <span class="font-semibold">Starter trial:</span> 2 credits for ₹19 (Direct UPI) ·
+          <button type="button" id="goPricingFromBanner" class="font-bold underline hover:text-amber-700">Buy packs</button>
+        </div>
+      </div>
+
+      <!-- Sub-view: Builder -->
+      <div id="generateBuilderPane" class="grid lg:grid-cols-12 gap-6 items-start">
+        <!-- Left 8 Cols: Topic Builder & Style Controls -->
+        <div class="lg:col-span-8 space-y-5">
+          <div class="bg-white rounded-2xl border border-zinc-200/90 p-5 sm:p-6 space-y-5 shadow-xs">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900 tracking-tight">Generate handwritten notes</h1>
+              <p class="text-sm text-zinc-500 mt-1">Add topics below — each page becomes one handwritten sheet in your PDF. Type topics one by one or paste your full syllabus.</p>
+            </div>
+
+            <!-- Input Mode Tabs -->
+            <div class="flex flex-wrap gap-2 border-b border-zinc-100 pb-3">
+              <button type="button" data-input-mode="manual" class="mode-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+                <i data-lucide="list-plus" class="w-4 h-4"></i>
+                Build manually
+              </button>
+              <button type="button" data-input-mode="syllabus" class="mode-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+                Paste syllabus
+              </button>
+              <button type="button" data-input-mode="notes" class="mode-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+                <i data-lucide="youtube" class="w-4 h-4"></i>
+                From YouTube / Notes
+              </button>
+            </div>
+
+            <!-- Mode 1: Build Manually -->
+            <div id="mode-manual" class="space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Pages &amp; Topics</span>
+                <button type="button" id="loadSampleSyllabusBtn" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+                  + Load sample CS topics
+                </button>
+              </div>
+              <div id="pagesListContainer" class="space-y-3"></div>
+              <button type="button" id="addPageBtn" class="w-full py-2.5 rounded-xl border-2 border-dashed border-zinc-300 text-sm font-semibold text-zinc-600 hover:border-indigo-400 hover:text-indigo-700 hover:bg-indigo-50/40 transition-all flex items-center justify-center gap-1.5">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                Add page (<span id="pageCountSpan">1</span>/24)
+              </button>
+            </div>
+
+            <!-- Mode 2: Paste Syllabus -->
+            <div id="mode-syllabus" class="hidden space-y-3">
+              <label for="syllabusTextarea" class="block text-xs font-semibold text-zinc-700">Paste your full syllabus (units, bullet points, or comma-separated topics)</label>
+              <textarea id="syllabusTextarea" rows="6" placeholder="Unit 1: Operating Systems Basics, Process Scheduling, Deadlocks&#10;Unit 2: Virtual Memory, Paging and Segmentation&#10;Unit 3: File Systems, Disk Scheduling" class="w-full rounded-xl border border-zinc-200 p-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"></textarea>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-zinc-500">AI organiser automatically groups topics into neat notebook pages.</span>
+                <button type="button" id="organiseSyllabusBtn" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition-colors flex items-center gap-1.5">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  Organise into Pages
+                </button>
+              </div>
+            </div>
+
+            <!-- Mode 3: From YouTube / Raw Notes -->
+            <div id="mode-notes" class="hidden space-y-3">
+              <div class="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="ytUrlInput" class="block text-xs font-semibold text-zinc-700 mb-1">YouTube Video Title or Link (optional)</label>
+                  <input type="text" id="ytUrlInput" placeholder="e.g. DBMS Normalization One-Shot" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label for="ytSubjectInput" class="block text-xs font-semibold text-zinc-700 mb-1">Subject Name</label>
+                  <input type="text" id="ytSubjectInput" placeholder="e.g. Computer Science / Class 10 Maths" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+              </div>
+              <div>
+                <label for="rawNotesTextarea" class="block text-xs font-semibold text-zinc-700 mb-1">Paste Lecture Transcript or Rough Notes</label>
+                <textarea id="rawNotesTextarea" rows="5" placeholder="Paste rough lecture notes or transcript highlights here. We will convert them into structured handwritten exam pages..." class="w-full rounded-xl border border-zinc-200 p-3.5 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+              </div>
+              <div class="flex justify-end">
+                <button type="button" id="extractNotesBtn" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition-colors flex items-center gap-1.5">
+                  <i data-lucide="wand-2" class="w-4 h-4"></i>
+                  Convert to Pages
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Handwriting & Notebook Style Customizer -->
+          <div class="bg-white rounded-2xl border border-zinc-200/90 p-5 sm:p-6 space-y-4 shadow-xs">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                <i data-lucide="palette" class="w-4 h-4 text-indigo-600"></i>
+                Handwriting &amp; Paper Style
+              </h2>
+              <span id="aiModeBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Built-in Smart Engine</span>
+            </div>
+
+            <div class="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label for="fontSelect" class="block text-xs font-semibold text-zinc-600 mb-1.5">Handwriting Font</label>
+                <select id="fontSelect" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-indigo-500">
+                  <option value="font-hand-kalam">Kalam (Neat Indian Student)</option>
+                  <option value="font-hand-caveat">Caveat (Natural Cursive)</option>
+                  <option value="font-hand-patrick">Patrick Hand (Clean Print)</option>
+                  <option value="font-hand-indie">Indie Flower (Casual Pen)</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="paperSelect" class="block text-xs font-semibold text-zinc-600 mb-1.5">Notebook Paper</label>
+                <select id="paperSelect" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-indigo-500">
+                  <option value="paper-ruled">Ruled Notebook (Blue + Red Margin)</option>
+                  <option value="paper-cream">Vintage Cream Ruled</option>
+                  <option value="paper-grid">Graph / Grid Sheet</option>
+                  <option value="paper-blank">Blank Exam Sheet</option>
+                </select>
+              </div>
+
+              <div>
+                <span class="block text-xs font-semibold text-zinc-600 mb-1.5">Pen Ink Color</span>
+                <div class="flex items-center gap-2 pt-1">
+                  <button type="button" data-ink="#1d4ed8" class="ink-swatch w-7 h-7 rounded-full bg-blue-700 ring-2 ring-offset-2 ring-blue-700 transition-all" title="Blue Ballpen"></button>
+                  <button type="button" data-ink="#1f2937" class="ink-swatch w-7 h-7 rounded-full bg-zinc-800 transition-all" title="Black Gel"></button>
+                  <button type="button" data-ink="#312e81" class="ink-swatch w-7 h-7 rounded-full bg-indigo-900 transition-all" title="Dark Indigo"></button>
+                  <button type="button" data-ink="#0f766e" class="ink-swatch w-7 h-7 rounded-full bg-teal-700 transition-all" title="Teal Ink"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 4 Cols: Sticky Summary & Generate Box -->
+        <div class="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+          <div class="bg-white rounded-2xl border border-zinc-200/90 p-5 space-y-4 shadow-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Output Summary</span>
+              <span class="px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 text-xs font-semibold">A4 PDF</span>
+            </div>
+
+            <div class="space-y-2.5 text-sm">
+              <div class="flex justify-between text-zinc-600">
+                <span>Account</span>
+                <span id="summaryAccountSpan" class="font-semibold text-zinc-900">Guest</span>
+              </div>
+              <div class="flex justify-between text-zinc-600">
+                <span>Notebook Title</span>
+                <input type="text" id="notebookTitleInput" value="Exam Revision Notes" class="text-right font-semibold text-zinc-900 bg-transparent border-b border-dashed border-zinc-300 focus:outline-none focus:border-indigo-500 w-36" />
+              </div>
+              <div class="flex justify-between text-zinc-600">
+                <span>Active Pages</span>
+                <span id="summaryPagesCount" class="font-bold text-zinc-900">1 page</span>
+              </div>
+              <div class="flex justify-between text-zinc-600">
+                <span>Total Topics</span>
+                <span id="summaryTopicsCount" class="font-bold text-zinc-900">2 topics</span>
+              </div>
+              <div class="border-t border-zinc-100 pt-2.5 flex justify-between items-center">
+                <span class="font-semibold text-zinc-700">Credits Required</span>
+                <span id="summaryCreditsReq" class="text-base font-extrabold text-indigo-600">1 credit</span>
+              </div>
+            </div>
+
+            <button type="button" id="generateNotesBtn" class="w-full py-3 rounded-xl bg-zinc-900 text-white text-sm font-bold hover:bg-indigo-600 transition-all shadow-sm flex items-center justify-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              Generate Handwritten PDF
+            </button>
+
+            <p class="text-[11px] text-zinc-500 text-center">
+              1 credit per page · You have <strong id="summaryBalanceSpan" class="text-zinc-800">20 credits</strong> left.
+            </p>
+          </div>
+
+          <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-4 text-xs text-emerald-950 space-y-1.5">
+            <div class="font-bold flex items-center gap-1.5">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5 text-emerald-700"></i>
+              0% Fee Direct UPI Payments
+            </div>
+            <p class="text-emerald-900/80 leading-relaxed">
+              Set your own UPI ID in Settings (top-right). Users pay via GPay/PhonePe QR &amp; submit UTR; you approve in the Admin Shield panel!
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view: History -->
+      <div id="generateHistoryPane" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold text-zinc-900">Generated Notebooks History</h2>
+          <button type="button" id="clearHistoryBtn" class="text-xs font-semibold text-rose-600 hover:underline">Clear all</button>
+        </div>
+        <div id="historyListContainer" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- ==================== LIVE GENERATED NOTEBOOK PREVIEW ==================== -->
+      <div id="previewSection" class="hidden pt-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs no-print">
+          <div>
+            <h2 id="previewDocTitle" class="text-base sm:text-lg font-extrabold text-zinc-900">Generated Handwritten Notes</h2>
+            <p id="previewDocMeta" class="text-xs text-zinc-500">Ready to download as PDF or print</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="printPdfBtn" class="px-3.5 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold text-zinc-700 hover:bg-zinc-100 transition-colors flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              Print / Save PDF
+            </button>
+            <button type="button" id="downloadPdfBtn" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition-colors flex items-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              Download PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Rendered Pages Container -->
+        <div id="printArea" class="space-y-8 max-w-3xl mx-auto"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: LIBRARY ==================== -->
+    <section id="view-library" class="hidden space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">Interview &amp; Exam Notes Library</h1>
+          <p class="text-sm text-zinc-500 mt-1">Ready-made handwritten packs with free previews and interactive practice quizzes.</p>
+        </div>
+        <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">All 4 Packs Bundle · ₹199</span>
+      </div>
+
+      <div id="libraryGrid" class="grid sm:grid-cols-2 lg:grid-cols-2 gap-5"></div>
+    </section>
+
+    <!-- ==================== VIEW: PRICING ==================== -->
+    <section id="view-pricing" class="hidden space-y-8">
+      <div class="text-center max-w-xl mx-auto space-y-2">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+          0% Transaction Fee · Direct UPI QR (GPay / PhonePe / Paytm)
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-zinc-900">Buy Credit Packs via UPI</h1>
+        <p class="text-sm text-zinc-500">Pay directly via any UPI app — no Razorpay needed. 1 credit = 1 handwritten PDF page. Credits never expire.</p>
+      </div>
+
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-zinc-200 p-5 flex flex-col justify-between space-y-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold mb-3">Try now</span>
+            <div class="text-3xl font-extrabold text-zinc-900">₹19 <span class="text-xs font-medium text-zinc-500">/ pack</span></div>
+            <p class="text-sm font-semibold text-zinc-700 mt-2">2 credits · 2 PDF pages</p>
+            <p class="text-xs text-zinc-500 mt-1">Perfect for testing your first exam topic.</p>
+          </div>
+          <button type="button" data-buy-credits="2" data-pack-price="19" data-pack-name="Trial Pack" class="buy-pack-btn w-full py-2.5 rounded-xl border border-zinc-900 text-zinc-900 text-sm font-bold hover:bg-zinc-900 hover:text-white transition-colors">Pay ₹19 via UPI</button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-zinc-200 p-5 flex flex-col justify-between space-y-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700 text-[11px] font-bold mb-3">Starter</span>
+            <div class="text-3xl font-extrabold text-zinc-900">₹89 <span class="text-xs font-medium text-zinc-500">/ pack</span></div>
+            <p class="text-sm font-semibold text-zinc-700 mt-2">10 credits · 10 PDF pages</p>
+            <p class="text-xs text-zinc-500 mt-1">Ideal for one full chapter or unit.</p>
+          </div>
+          <button type="button" data-buy-credits="10" data-pack-price="89" data-pack-name="Starter Pack" class="buy-pack-btn w-full py-2.5 rounded-xl border border-zinc-900 text-zinc-900 text-sm font-bold hover:bg-zinc-900 hover:text-white transition-colors">Pay ₹89 via UPI</button>
+        </div>
+
+        <div class="bg-zinc-900 text-white rounded-2xl border-2 border-indigo-500 p-5 flex flex-col justify-between space-y-5 shadow-md">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500 text-white text-[11px] font-bold mb-3">Most popular</span>
+            <div class="text-3xl font-extrabold">₹169 <span class="text-xs font-medium text-zinc-400">/ pack</span></div>
+            <p class="text-sm font-semibold text-zinc-200 mt-2">20 credits · 20 PDF pages</p>
+            <p class="text-xs text-zinc-400 mt-1">Best value for semester &amp; board exams.</p>
+          </div>
+          <button type="button" data-buy-credits="20" data-pack-price="169" data-pack-name="Popular Pack" class="buy-pack-btn w-full py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-bold hover:bg-indigo-400 transition-colors">Pay ₹169 via UPI</button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-zinc-200 p-5 flex flex-col justify-between space-y-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold mb-3">Pro Pack</span>
+            <div class="text-3xl font-extrabold text-zinc-900">₹319 <span class="text-xs font-medium text-zinc-500">/ pack</span></div>
+            <p class="text-sm font-semibold text-zinc-700 mt-2">40 credits · 40 PDF pages</p>
+            <p class="text-xs text-zinc-500 mt-1">For teachers, coaching &amp; full syllabus.</p>
+          </div>
+          <button type="button" data-buy-credits="40" data-pack-price="319" data-pack-name="Pro Pack" class="buy-pack-btn w-full py-2.5 rounded-xl border border-zinc-900 text-zinc-900 text-sm font-bold hover:bg-zinc-900 hover:text-white transition-colors">Pay ₹319 via UPI</button>
+        </div>
+      </div>
+
+      <!-- User's Recent UPI Payment Requests -->
+      <div class="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-zinc-900">Your UPI Payment Requests</h2>
+          <button type="button" id="pricingOpenAdminBtn" class="text-xs font-semibold text-indigo-600 hover:underline">Open Admin Approval Panel →</button>
+        </div>
+        <div id="userPaymentsList" class="space-y-2 text-xs text-zinc-600"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-zinc-200/80 bg-white py-5 mt-10 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+      <div>© 2026 ScribNote AI · Built for Students &amp; Teachers</div>
+      <div class="flex items-center gap-4">
+        <button type="button" data-nav="generate" class="footer-nav hover:text-zinc-900">Generate</button>
+        <button type="button" data-nav="library" class="footer-nav hover:text-zinc-900">Library</button>
+        <button type="button" data-nav="pricing" class="footer-nav hover:text-zinc-900">Pricing</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL: LOGIN / SIGN UP ==================== -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-zinc-200">
+      <div class="flex items-center justify-between">
+        <h3 id="authModalTitle" class="text-lg font-extrabold text-zinc-900">Log in to ScribNote</h3>
+        <button type="button" id="closeAuthBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Logged-in Account View -->
+      <div id="authLoggedInView" class="hidden space-y-4">
+        <div class="rounded-xl bg-zinc-50 border border-zinc-200 p-4 space-y-1">
+          <div id="profileNameDisplay" class="font-bold text-zinc-900">Student</div>
+          <div id="profileEmailDisplay" class="text-xs text-zinc-500">student@example.com</div>
+          <div class="pt-2 text-xs font-semibold text-indigo-600">Current Balance: <span id="profileCreditsDisplay">0 credits</span></div>
+        </div>
+        <button type="button" id="logoutBtn" class="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-bold hover:bg-rose-100 transition-colors">
+          Log out
+        </button>
+      </div>
+
+      <!-- Login / Signup Form -->
+      <div id="authFormView" class="space-y-4">
+        <div class="grid grid-cols-2 bg-zinc-100 p-1 rounded-xl">
+          <button type="button" id="tabLoginBtn" class="py-1.5 rounded-lg text-xs font-bold bg-white text-zinc-900 shadow-xs">Log in</button>
+          <button type="button" id="tabSignupBtn" class="py-1.5 rounded-lg text-xs font-bold text-zinc-600">Sign up (+5 free)</button>
+        </div>
+
+        <form id="authForm" class="space-y-3">
+          <div id="signupNameWrap" class="hidden space-y-1">
+            <label for="authNameInput" class="block text-xs font-semibold text-zinc-700">Full Name</label>
+            <input type="text" id="authNameInput" placeholder="Rahul Sharma" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="space-y-1">
+            <label for="authEmailInput" class="block text-xs font-semibold text-zinc-700">Email Address</label>
+            <input type="email" id="authEmailInput" required placeholder="you@example.com" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="space-y-1">
+            <label for="authPasswordInput" class="block text-xs font-semibold text-zinc-700">Password</label>
+            <input type="password" id="authPasswordInput" required minlength="4" placeholder="••••••••" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <p id="authErrorMsg" class="hidden text-xs font-semibold text-rose-600"></p>
+          <button type="submit" id="authSubmitBtn" class="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-bold hover:bg-indigo-600 transition-colors">
+            Log in
+          </button>
+        </form>
+        <p class="text-[11px] text-zinc-500 text-center">New accounts get 5 free welcome credits automatically.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FREE DIRECT UPI PAYMENT ==================== -->
+  <div id="upiModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-zinc-200 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">0% Fee Direct UPI</span>
+          <h3 id="upiPackHeading" class="text-base font-extrabold text-zinc-900">Pay ₹89 for 10 Credits</h3>
+        </div>
+        <button type="button" id="closeUpiBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="rounded-2xl bg-zinc-50 border border-zinc-200 p-4 text-center space-y-3">
+        <div id="upiQrBox" class="bg-white p-3 rounded-xl inline-block border border-zinc-200"></div>
+        <div class="text-xs text-zinc-600">
+          Scan with <strong>GPay, PhonePe, Paytm or BHIM</strong>
+        </div>
+        <div class="flex items-center justify-center gap-2">
+          <code id="upiIdDisplay" class="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs font-bold text-zinc-800">scribnote@upi</code>
+          <button type="button" id="copyUpiIdBtn" class="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-semibold hover:bg-indigo-600">Copy</button>
+        </div>
+        <a id="upiDeepLinkBtn" href="#" class="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          Open UPI App on Phone
+        </a>
+      </div>
+
+      <form id="upiUtrForm" class="space-y-3">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="upiUtrInput" class="block text-xs font-semibold text-zinc-700">Enter 12-Digit UTR / Transaction ID</label>
+            <button type="button" id="fillTestUtrBtn" class="text-[11px] font-semibold text-indigo-600 hover:underline">Fill test UTR</button>
+          </div>
+          <input type="text" id="upiUtrInput" required minlength="6" maxlength="24" placeholder="e.g. 423519876543" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:border-indigo-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-bold hover:bg-indigo-600 transition-colors">
+          Submit UTR for Credit Approval
+        </button>
+      </form>
+      <p class="text-[11px] text-zinc-500 text-center">
+        After submitting, open the <strong>Admin Shield</strong> icon in the top bar to approve and credit immediately.
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADMIN UPI APPROVALS ==================== -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-zinc-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Owner Dashboard</span>
+          <h3 class="text-lg font-extrabold text-zinc-900">UPI Payment Approvals</h3>
+        </div>
+        <button type="button" id="closeAdminBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-600">
+        Match the 12-digit UTR with your GPay / PhonePe / Paytm history and click <strong>Approve</strong> to add credits to the user's account instantly.
+      </p>
+      <div id="adminRequestsList" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: AI & UPI SETTINGS ==================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-zinc-200">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-zinc-900">AI &amp; Payment Settings</h3>
+        <button type="button" id="closeSettingsBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="space-y-1">
+          <label for="merchantUpiInput" class="block text-xs font-semibold text-zinc-700">Your UPI ID (For Receiving Payments)</label>
+          <input type="text" id="merchantUpiInput" placeholder="yourname@okaxis / yourname@ybl" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="space-y-1">
+          <label for="merchantNameInput" class="block text-xs font-semibold text-zinc-700">Display Name on UPI QR</label>
+          <input type="text" id="merchantNameInput" placeholder="ScribNote AI" class="w-full rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="border-t border-zinc-100 pt-3 space-y-1">
+          <label for="geminiKeyInput" class="block text-xs font-semibold text-zinc-700">Gemini API Key (Optional — Live AI)</label>
+          <input type="password" id="geminiKeyInput" placeholder="AIzaSy..." class="w-full rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+          <p class="text-[11px] text-zinc-500">Leave blank to use the built-in smart note engine.</p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" id="clearGeminiKeyBtn" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100">Clear API Key</button>
+        <button type="button" id="saveGeminiKeyBtn" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-indigo-600">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PRACTICE QUIZ ==================== -->
+  <div id="quizModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-zinc-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Practice Quiz</span>
+          <h3 id="quizModalTitle" class="text-lg font-extrabold text-zinc-900">Operating Systems</h3>
+        </div>
+        <button type="button" id="closeQuizBtn" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="quizBody" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastEl" class="hidden fixed bottom-5 right-5 z-50 bg-zinc-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg no-print"></div>
+
+  <script>
+    // ==================== STATE ====================
+    const STORAGE_KEY = 'scribnote_state_v2';
+
+    const state = {
+      view: 'generate',
+      generateSubtab: 'builder',
+      inputMode: 'manual',
+      guestCredits: 20,
+      fontClass: 'font-hand-kalam',
+      paperClass: 'paper-ruled',
+      inkColor: '#1d4ed8',
+      geminiApiKey: '',
+      merchantUpi: 'scribnote@upi',
+      merchantName: 'ScribNote AI',
+      users: {}, // email -> { name, email, password, credits }
+      currentUserEmail: null,
+      authMode: 'login', // 'login' | 'signup'
+      pendingPack: null, // { credits, price, name }
+      paymentRequests: [], // [{ id, email, userName, packName, credits, price, utr, status, createdAt }]
+      pages: [
+        {
+          id: 'p1',
+          topics: ['Operating Systems Overview', 'Process vs Thread']
+        }
+      ],
+      history: [],
+      lastGenerated: null
+    };
+
+    function getActiveCredits() {
+      if (state.currentUserEmail && state.users[state.currentUserEmail]) {
+        return state.users[state.currentUserEmail].credits;
+      }
+      return state.guestCredits;
+    }
+
+    function setActiveCredits(val) {
+      if (state.currentUserEmail && state.users[state.currentUserEmail]) {
+        state.users[state.currentUserEmail].credits = Math.max(0, val);
+      } else {
+        state.guestCredits = Math.max(0, val);
+      }
+    }
+
+    // ==================== BUILT-IN KNOWLEDGE BASE ====================
+    const TOPIC_KB = {
+      'operating systems': {
+        definition: 'An Operating System (OS) is system software that acts as an interface between computer hardware and the user, managing CPU, memory, files, and I/O devices efficiently.',
+        points: [
+          'Process Management: Schedules processes using FCFS, SJF, Priority, and Round Robin algorithms.',
+          'Memory Management: Allocates RAM via Paging, Segmentation, and Virtual Memory (Demand Paging).',
+          'Deadlock Conditions: Mutual Exclusion, Hold & Wait, No Preemption, and Circular Wait (Coffman conditions).',
+          'CPU Scheduling Goals: Maximize throughput & CPU utilization while minimizing turnaround and waiting time.'
+        ],
+        formula: 'Turnaround Time (TAT) = Completion Time - Arrival Time\nWaiting Time (WT) = Turnaround Time - Burst Time',
+        example: 'When you run Chrome, Spotify, and VS Code simultaneously, the OS time-slices the CPU in milliseconds so all apps feel parallel.',
+        examTip: 'Always draw a Gantt Chart for scheduling numericals and list all 4 deadlock conditions for full marks!'
+      },
+      'process vs thread': {
+        definition: 'A Process is an independent program in execution with its own memory space, whereas a Thread is a lightweight sub-unit of a process sharing the same address space.',
+        points: [
+          'Memory Isolation: Processes have separate heap, stack, and code; threads share heap & global data but have their own stack.',
+          'Context Switching: Thread switching is much faster than process switching because page tables stay intact.',
+          'Communication: Processes need IPC (pipes, sockets, shared memory); threads communicate directly via shared variables.',
+          'Fault Tolerance: A crash in one process does not kill others; a crashing thread can terminate the entire process.'
+        ],
+        formula: 'Overhead Ratio: Process Creation >> Thread Creation (up to 10x–30x faster)',
+        example: 'In a web browser, each tab can be a separate process, while rendering, network fetch, and JS timers inside a tab run on threads.',
+        examTip: 'Present this answer in a 5-point comparison table (Memory, Speed, IPC, Isolation, Crash impact) in exams.'
+      },
+      'cloud computing': {
+        definition: 'Cloud Computing is the on-demand delivery of IT resources (compute, storage, databases, networking) over the internet with pay-as-you-go pricing.',
+        points: [
+          'Service Models: IaaS (AWS EC2), PaaS (Vercel, Heroku), and SaaS (Gmail, Google Docs).',
+          'Deployment Models: Public Cloud, Private Cloud, Hybrid Cloud, and Multi-Cloud.',
+          'Key Characteristics: Elasticity, On-demand self-service, Resource pooling, and Measured service.',
+          'Core Benefits: Zero upfront hardware CapEx, global scalability, and built-in disaster recovery.'
+        ],
+        formula: 'Cloud Value = High Scalability + Pay-Per-Use - Upfront Hardware Cost',
+        example: 'Netflix streams to millions globally using cloud auto-scaling to add servers during peak evening hours automatically.',
+        examTip: 'Memorize the IaaS vs PaaS vs SaaS pizza-as-a-service analogy — examiners love clear real-world examples.'
+      },
+      'photosynthesis': {
+        definition: 'Photosynthesis is the biochemical process by which green plants, algae, and cyanobacteria convert light energy, water, and CO₂ into glucose and oxygen.',
+        points: [
+          'Site of Reaction: Occurs inside Chloroplasts containing chlorophyll-a pigment.',
+          'Light-Dependent Reactions (Thylakoid): Splits water (photolysis) to release O₂ and produces ATP + NADPH.',
+          'Calvin Cycle / Dark Reaction (Stroma): Fixes CO₂ into glucose using ATP and NADPH.',
+          'Limiting Factors: Light intensity, CO₂ concentration, and temperature (Blackman’s Law).'
+        ],
+        formula: '6CO₂ + 6H₂O + Sunlight (Chlorophyll) → C₆H₁₂O₆ + 6O₂',
+        example: 'Aquatic plants like Hydrilla release visible oxygen bubbles when placed under bright sunlight in water.',
+        examTip: 'Balance the chemical equation carefully (6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂) and label Thylakoid vs Stroma.'
+      },
+      "ohm's law": {
+        definition: "Ohm's Law states that the electric current (I) flowing through a metallic conductor is directly proportional to the potential difference (V) across its ends, provided temperature remains constant.",
+        points: [
+          'Direct Proportionality: V ∝ I, giving V = I × R where R is electrical resistance (in Ohms, Ω).',
+          'Ohmic Conductors: Metals like copper and nichrome produce a straight-line V-I graph through the origin.',
+          'Non-Ohmic Devices: Diodes, LEDs, and transistors do not follow a linear V-I curve.',
+          'Power Relations: Combining P = V × I with Ohm’s Law gives P = I²R and P = V²/R.'
+        ],
+        formula: 'V = I × R   |   I = V / R   |   R = V / I   (1 Ω = 1 V / 1 A)',
+        example: 'If a 12V battery is connected across a 4Ω resistor, the current flowing is I = 12 / 4 = 3 Amperes.',
+        examTip: 'Never forget the condition "at constant physical conditions & temperature" — it carries 1 mark on its own!'
+      },
+      'recursion': {
+        definition: 'Recursion is a problem-solving technique where a function calls itself directly or indirectly to break a complex problem into smaller, identical sub-problems.',
+        points: [
+          'Base Case: The terminating condition that stops infinite recursion and prevents Stack Overflow.',
+          'Recursive Case: The step that reduces the input size and moves closer to the base case.',
+          'Call Stack: Every recursive call pushes a new stack frame storing local variables and return address.',
+          'Time & Space: Often solved using Recurrence Relations (e.g., Master Theorem); stack space is O(depth).'
+        ],
+        formula: 'fact(n) = n × fact(n - 1),  Base: fact(0) = 1\nFib(n) = Fib(n-1) + Fib(n-2)',
+        example: 'Tree traversals (Inorder, Preorder, Postorder), Merge Sort, Quick Sort, and Directory File Search rely heavily on recursion.',
+        examTip: 'Always trace a small Recursion Tree (n = 3) in your answer sheet to show clear understanding of stack unwinding.'
+      },
+      'french revolution': {
+        definition: 'The French Revolution (1789–1799) was a watershed political and social upheaval in France that ended absolute monarchy, abolished feudalism, and popularized Liberty, Equality, and Fraternity.',
+        points: [
+          'Three Estates System: Clergy (1st) and Nobility (2nd) enjoyed tax exemptions while the 3rd Estate (98% population) paid all taxes.',
+          'Key Trigger (14 July 1789): Storming of the Bastille prison symbolized the fall of royal tyranny.',
+          'Declaration of Rights (1789): Established natural rights, freedom of speech, and equality before the law.',
+          'Reign of Terror (1793–94): Led by Maximilien Robespierre, followed by the Directory and Napoleon Bonaparte’s rise in 1799.'
+        ],
+        formula: 'Timeline: 1789 Bastille → 1791 Constitution → 1793 Republic → 1799 Napoleon',
+        example: 'Modern democratic constitutions worldwide—including the Preamble of India—borrowed Liberty, Equality, and Fraternity directly from 1789 France.',
+        examTip: 'Mention exact dates (14 July 1789, 1791, 1793–94) and connect social, economic, and Enlightenment causes.'
+      },
+      'object-oriented programming': {
+        definition: 'Object-Oriented Programming (OOP) is a programming paradigm organized around objects containing data (attributes) and behavior (methods) rather than standalone functions.',
+        points: [
+          'Encapsulation: Bundling data & methods inside a class and restricting direct access via private/public modifiers.',
+          'Abstraction: Hiding complex implementation details and exposing only essential interfaces.',
+          'Inheritance: Enabling a child class to reuse and extend properties/methods of a parent class.',
+          'Polymorphism: Same method name behaving differently (Compile-time Overloading vs Runtime Overriding).'
+        ],
+        formula: '4 Pillars = Encapsulation + Abstraction + Inheritance + Polymorphism',
+        example: 'A Vehicle base class defines start(), while Car and Bike subclasses override start() with their own engine logic.',
+        examTip: 'Clearly differentiate Compile-time Polymorphism (Method Overloading) from Runtime Polymorphism (Method Overriding).'
+      },
+      'computer networks': {
+        definition: 'A Computer Network is an interconnected collection of computing devices that exchange data and share resources using standardized communication protocols like TCP/IP.',
+        points: [
+          'OSI 7 Layers: Physical, Data Link, Network, Transport, Session, Presentation, Application.',
+          'TCP vs UDP: TCP is connection-oriented & reliable (3-way handshake); UDP is connectionless & low-latency.',
+          'IP Addressing & Subnetting: IPv4 uses 32-bit addresses (4 octets); IPv6 uses 128-bit hexadecimal addresses.',
+          'Key Protocols: HTTP/HTTPS (Web), DNS (Domain to IP), DHCP (Dynamic IP), ARP (IP to MAC).'
+        ],
+        formula: 'TCP 3-Way Handshake: SYN → SYN-ACK → ACK',
+        example: 'Typing a URL triggers DNS lookup → TCP handshake → TLS encryption → HTTP GET request → HTML response.',
+        examTip: 'Remember OSI layers bottom-to-top using: "Please Do Not Throw Sausage Pizza Away".'
+      }
+    };
+
+    // ==================== LIBRARY PACKS ====================
+    const LIBRARY_PACKS = [
+      {
+        id: 'os',
+        tag: 'PDF + QUIZ',
+        title: 'Operating Systems',
+        subtitle: 'OS — Interview Notes + Quizzes',
+        meta: '271 pages · 10 quizzes · 250 Qs',
+        price: '₹99',
+        previewTopics: ['Operating Systems Overview', 'Process vs Thread'],
+        quiz: [
+          {
+            q: 'Which of the following is NOT one of the four Coffman conditions for Deadlock?',
+            options: ['Mutual Exclusion', 'Hold and Wait', 'Preemption Allowed', 'Circular Wait'],
+            ans: 2,
+            exp: 'Deadlock requires NO Preemption. Allowing preemption breaks deadlock.'
+          },
+          {
+            q: 'Why is context switching between threads faster than between processes?',
+            options: ['Threads do not use the CPU', 'Threads share the same address space & page table', 'Processes have no stack', 'Threads skip OS scheduling'],
+            ans: 1,
+            exp: 'Threads within the same process share virtual memory mappings, avoiding costly TLB flushes.'
+          },
+          {
+            q: 'Which scheduling algorithm gives the minimum average waiting time for a given set of processes?',
+            options: ['FCFS', 'Round Robin', 'Shortest Job First (SJF)', 'Priority Scheduling'],
+            ans: 2,
+            exp: 'SJF is provably optimal for minimizing average waiting time when burst times are known.'
+          }
+        ]
+      },
+      {
+        id: 'oop',
+        tag: 'PDF + QUIZ',
+        title: 'Object-Oriented Programming',
+        subtitle: 'OOP — Interview Notes + Quizzes',
+        meta: '177 pages · 10 quizzes · 250 Qs',
+        price: '₹99',
+        previewTopics: ['Object-Oriented Programming', 'Recursion'],
+        quiz: [
+          {
+            q: 'Method Overriding in Java/C++ is an example of:',
+            options: ['Compile-time Polymorphism', 'Runtime Polymorphism', 'Encapsulation only', 'Static Binding'],
+            ans: 1,
+            exp: 'Method overriding resolves the target method dynamically at runtime using a vtable.'
+          },
+          {
+            q: 'Which OOP pillar focuses on hiding internal implementation details and showing only essential features?',
+            options: ['Abstraction', 'Inheritance', 'Aggregation', 'Instantiation'],
+            ans: 0,
+            exp: 'Abstraction exposes a clean interface while hiding complex internal workings.'
+          },
+          {
+            q: 'Making class fields private and exposing getters/setters enforces:',
+            options: ['Polymorphism', 'Encapsulation', 'Multiple Inheritance', 'Recursion'],
+            ans: 1,
+            exp: 'Encapsulation protects internal state by controlling access through methods.'
+          }
+        ]
+      },
+      {
+        id: 'cn',
+        tag: 'PDF + QUIZ',
+        title: 'Computer Networks',
+        subtitle: 'CN — Interview Notes + Quizzes',
+        meta: '269 pages · 10 quizzes · 250 Qs',
+        price: '₹99',
+        previewTopics: ['Computer Networks', 'Cloud Computing'],
+        quiz: [
+          {
+            q: 'Which layer of the OSI model is responsible for logical addressing (IP) and routing?',
+            options: ['Data Link Layer', 'Network Layer', 'Transport Layer', 'Session Layer'],
+            ans: 1,
+            exp: 'Layer 3 (Network Layer) handles IP addressing and packet routing across networks.'
+          },
+          {
+            q: 'Which protocol translates a human-readable domain name into an IP address?',
+            options: ['ARP', 'DHCP', 'DNS', 'ICMP'],
+            ans: 2,
+            exp: 'DNS (Domain Name System) resolves domain names like example.com to IP addresses.'
+          },
+          {
+            q: 'Which transport protocol is preferred for live video calls due to low latency?',
+            options: ['TCP', 'UDP', 'FTP', 'SMTP'],
+            ans: 1,
+            exp: 'UDP avoids handshake and retransmission delays, making it ideal for real-time media.'
+          }
+        ]
+      },
+      {
+        id: 'sci',
+        tag: 'BOARD EXAM',
+        title: 'Class 10 Science & History',
+        subtitle: 'Quick Revision Handwritten Pack',
+        meta: '120 pages · 8 quizzes · 160 Qs',
+        price: '₹79',
+        previewTopics: ['Photosynthesis', "Ohm's Law"],
+        quiz: [
+          {
+            q: 'Where does the light-dependent reaction of photosynthesis take place?',
+            options: ['Stroma', 'Thylakoid membrane', 'Cytoplasm', 'Mitochondria'],
+            ans: 1,
+            exp: 'Chlorophyll in the thylakoid membranes captures sunlight to drive light reactions.'
+          },
+          {
+            q: 'According to Ohm’s Law, if V = 12V and R = 4Ω, what is the current I?',
+            options: ['48 A', '8 A', '3 A', '0.33 A'],
+            ans: 2,
+            exp: 'I = V / R = 12 / 4 = 3 A.'
+          }
+        ]
+      }
+    ];
+
+    // ==================== PERSISTENCE ====================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.guestCredits === 'number') state.guestCredits = parsed.guestCredits;
+        if (parsed.fontClass) state.fontClass = parsed.fontClass;
+        if (parsed.paperClass) state.paperClass = parsed.paperClass;
+        if (parsed.inkColor) state.inkColor = parsed.inkColor;
+        if (typeof parsed.geminiApiKey === 'string') state.geminiApiKey = parsed.geminiApiKey;
+        if (parsed.merchantUpi) state.merchantUpi = parsed.merchantUpi;
+        if (parsed.merchantName) state.merchantName = parsed.merchantName;
+        if (parsed.users && typeof parsed.users === 'object') state.users = parsed.users;
+        if (parsed.currentUserEmail) state.currentUserEmail = parsed.currentUserEmail;
+        if (Array.isArray(parsed.paymentRequests)) state.paymentRequests = parsed.paymentRequests;
+        if (Array.isArray(parsed.history)) state.history = parsed.history;
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          guestCredits: state.guestCredits,
+          fontClass: state.fontClass,
+          paperClass: state.paperClass,
+          inkColor: state.inkColor,
+          geminiApiKey: state.geminiApiKey,
+          merchantUpi: state.merchantUpi,
+          merchantName: state.merchantName,
+          users: state.users,
+          currentUserEmail: state.currentUserEmail,
+          paymentRequests: state.paymentRequests.slice(0, 50),
+          history: state.history.slice(0, 15)
+        }));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    // ==================== TOAST ====================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastEl');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    // ==================== NAVIGATION ====================
+    function setView(viewName) {
+      state.view = viewName;
+      ['home', 'generate', 'library', 'pricing'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden', v !== viewName);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === viewName;
+        btn.className = active
+          ? 'nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-white text-zinc-900 shadow-xs transition-all'
+          : 'nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition-all';
+      });
+      document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+        const active = btn.dataset.nav === viewName;
+        btn.className = active
+          ? 'nav-btn-mobile py-2 rounded-lg text-xs font-bold text-center bg-zinc-900 text-white'
+          : 'nav-btn-mobile py-2 rounded-lg text-xs font-semibold text-center bg-zinc-100 text-zinc-700';
+      });
+      document.getElementById('mobileNavDrawer').classList.add('hidden');
+      if (viewName === 'pricing') renderUserPayments();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setInputMode(mode) {
+      state.inputMode = mode;
+      ['manual', 'syllabus', 'notes'].forEach(m => {
+        document.getElementById('mode-' + m).classList.toggle('hidden', m !== mode);
+      });
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        const active = btn.dataset.inputMode === mode;
+        btn.className = active
+          ? 'mode-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 bg-zinc-900 text-white transition-all'
+          : 'mode-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition-all';
+      });
+    }
+
+    function setGenerateSubtab(tab) {
+      state.generateSubtab = tab;
+      const isBuilder = tab === 'builder';
+      document.getElementById('generateBuilderPane').classList.toggle('hidden', !isBuilder);
+      document.getElementById('generateHistoryPane').classList.toggle('hidden', isBuilder);
+      document.getElementById('subtabGenerateBtn').className = isBuilder
+        ? 'px-4 py-1.5 rounded-lg text-sm font-semibold bg-zinc-900 text-white transition-all'
+        : 'px-4 py-1.5 rounded-lg text-sm font-semibold text-zinc-600 hover:text-zinc-900 transition-all';
+      document.getElementById('subtabHistoryBtn').className = !isBuilder
+        ? 'px-4 py-1.5 rounded-lg text-sm font-semibold bg-zinc-900 text-white transition-all flex items-center gap-1.5'
+        : 'px-4 py-1.5 rounded-lg text-sm font-semibold text-zinc-600 hover:text-zinc-900 transition-all flex items-center gap-1.5';
+      if (!isBuilder) renderHistory();
+    }
+
+    // ==================== AUTH UI ====================
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      const isSignup = mode === 'signup';
+      document.getElementById('signupNameWrap').classList.toggle('hidden', !isSignup);
+      document.getElementById('authSubmitBtn').textContent = isSignup ? 'Create Account (+5 Free Credits)' : 'Log in';
+      document.getElementById('authModalTitle').textContent = isSignup ? 'Create your ScribNote account' : 'Log in to ScribNote';
+      document.getElementById('tabLoginBtn').className = !isSignup
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-zinc-900 shadow-xs'
+        : 'py-1.5 rounded-lg text-xs font-bold text-zinc-600';
+      document.getElementById('tabSignupBtn').className = isSignup
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-zinc-900 shadow-xs'
+        : 'py-1.5 rounded-lg text-xs font-bold text-zinc-600';
+      document.getElementById('authErrorMsg').classList.add('hidden');
+    }
+
+    function openAuthModal(defaultMode = 'login') {
+      const user = state.currentUserEmail ? state.users[state.currentUserEmail] : null;
+      document.getElementById('authLoggedInView').classList.toggle('hidden', !user);
+      document.getElementById('authFormView').classList.toggle('hidden', !!user);
+      if (user) {
+        document.getElementById('authModalTitle').textContent = 'Your Account';
+        document.getElementById('profileNameDisplay').textContent = user.name;
+        document.getElementById('profileEmailDisplay').textContent = user.email;
+        document.getElementById('profileCreditsDisplay').textContent = `${user.credits} credits`;
+      } else {
+        setAuthMode(defaultMode);
+      }
+      document.getElementById('authModal').classList.remove('hidden');
+    }
+
+    // ==================== UPI PAYMENT & ADMIN ====================
+    function openUpiModal(pack) {
+      if (!state.currentUserEmail) {
+        showToast('Please log in or sign up first so credits go to your account!');
+        openAuthModal('signup');
+        return;
+      }
+      state.pendingPack = pack;
+      document.getElementById('upiPackHeading').textContent = `Pay ₹${pack.price} for ${pack.credits} Credits`;
+      document.getElementById('upiIdDisplay').textContent = state.merchantUpi;
+      document.getElementById('upiUtrInput').value = '';
+
+      const note = encodeURIComponent(`ScribNote-${pack.credits}cr`);
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(state.merchantUpi)}&pn=${encodeURIComponent(state.merchantName)}&am=${pack.price}&cu=INR&tn=${note}`;
+      document.getElementById('upiDeepLinkBtn').href = upiUrl;
+
+      const qrBox = document.getElementById('upiQrBox');
+      qrBox.innerHTML = '';
+      if (window.QRCode) {
+        new window.QRCode(qrBox, {
+          text: upiUrl,
+          width: 170,
+          height: 170,
+          colorDark: '#18181b',
+          colorLight: '#ffffff'
+        });
+      } else {
+        qrBox.innerHTML = `<div class="p-4 text-xs text-zinc-500">Pay to UPI ID: <strong>${escapeHtml(state.merchantUpi)}</strong></div>`;
+      }
+
+      document.getElementById('upiModal').classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function renderUserPayments() {
+      const container = document.getElementById('userPaymentsList');
+      const list = state.currentUserEmail
+        ? state.paymentRequests.filter(r => r.email === state.currentUserEmail)
+        : state.paymentRequests;
+
+      if (!list.length) {
+        container.innerHTML = `<p class="text-zinc-400">No UPI payment submissions yet. Select any pack above to test the 0%-fee UPI flow.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(r => {
+        const badge = r.status === 'approved'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : r.status === 'rejected'
+            ? 'bg-rose-50 text-rose-700 border-rose-200'
+            : 'bg-amber-50 text-amber-800 border-amber-200';
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-zinc-50 border border-zinc-200/80">
+            <div>
+              <span class="font-bold text-zinc-900">₹${r.price} (${r.credits} credits)</span>
+              <span class="text-zinc-500"> · UTR: <code class="font-mono">${escapeHtml(r.utr)}</code> · ${escapeHtml(r.createdAt)}</span>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold uppercase ${badge}">${r.status}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAdminRequests() {
+      const container = document.getElementById('adminRequestsList');
+      if (!state.paymentRequests.length) {
+        container.innerHTML = `<div class="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-xs text-zinc-500">No UPI payment requests submitted yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = state.paymentRequests.map(r => {
+        const isPending = r.status === 'pending';
+        return `
+          <div class="rounded-xl border border-zinc-200 p-4 space-y-2.5 bg-zinc-50/70">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-bold text-zinc-900">${escapeHtml(r.userName)} <span class="text-xs font-normal text-zinc-500">(${escapeHtml(r.email)})</span></div>
+                <div class="text-xs text-zinc-600 mt-0.5">Pack: <strong>${escapeHtml(r.packName)}</strong> · ₹${r.price} → <strong>+${r.credits} credits</strong></div>
+                <div class="text-xs text-zinc-600">UTR: <code class="font-mono font-bold text-indigo-700">${escapeHtml(r.utr)}</code> · ${escapeHtml(r.createdAt)}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${r.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : r.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}">${r.status}</span>
+            </div>
+            ${isPending ? `
+              <div class="flex items-center gap-2 pt-1">
+                <button type="button" data-admin-action="approve" data-req-id="${r.id}" class="admin-act-btn flex-1 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Approve &amp; Add ${r.credits} Credits</button>
+                <button type="button" data-admin-action="reject" data-req-id="${r.id}" class="admin-act-btn px-3.5 py-2 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-50">Reject</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== PAGES & TOPICS BUILDER ====================
+    function renderPagesBuilder() {
+      const container = document.getElementById('pagesListContainer');
+      container.innerHTML = '';
+
+      state.pages.forEach((page, pIdx) => {
+        const card = document.createElement('div');
+        card.className = 'rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3';
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between';
+        header.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-zinc-900 text-white text-xs font-bold flex items-center justify-center">${pIdx + 1}</span>
+            <span class="text-sm font-bold text-zinc-800">Page ${pIdx + 1}</span>
+          </div>
+          ${state.pages.length > 1 ? `<button type="button" data-remove-page="${pIdx}" class="remove-page-btn text-xs font-semibold text-rose-600 hover:underline">Remove page</button>` : ''}
+        `;
+        card.appendChild(header);
+
+        const topicsWrap = document.createElement('div');
+        topicsWrap.className = 'space-y-2';
+
+        page.topics.forEach((topic, tIdx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2';
+          row.innerHTML = `
+            <input type="text" data-page="${pIdx}" data-topic-idx="${tIdx}" value="${escapeHtml(topic)}" placeholder="Enter topic (e.g. Virtual Memory, Paging)..." class="topic-input flex-1 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:outline-none focus:border-indigo-500" />
+            ${page.topics.length > 1 ? `<button type="button" data-page="${pIdx}" data-topic-idx="${tIdx}" class="remove-topic-btn p-2 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Remove topic"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+          `;
+          topicsWrap.appendChild(row);
+        });
+        card.appendChild(topicsWrap);
+
+        if (page.topics.length < 4) {
+          const addTopicBtn = document.createElement('button');
+          addTopicBtn.type = 'button';
+          addTopicBtn.className = 'add-topic-btn text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1';
+          addTopicBtn.dataset.page = pIdx;
+          addTopicBtn.innerHTML = `<i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Add topic (${page.topics.length}/4)`;
+          card.appendChild(addTopicBtn);
+        }
+
+        container.appendChild(card);
+      });
+
+      document.getElementById('pageCountSpan').textContent = state.pages.length;
+      updateSummary();
+      refreshIcons();
+    }
+
+    function updateSummary() {
+      const activePages = state.pages.filter(p => p.topics.some(t => t.trim().length > 0));
+      const totalTopics = state.pages.reduce((acc, p) => acc + p.topics.filter(t => t.trim().length > 0).length, 0);
+      const reqCredits = activePages.length;
+      const balance = getActiveCredits();
+      const user = state.currentUserEmail ? state.users[state.currentUserEmail] : null;
+      const pendingCount = state.paymentRequests.filter(r => r.status === 'pending').length;
+
+      document.getElementById('summaryAccountSpan').textContent = user ? user.name : 'Guest';
+      document.getElementById('authNavLabel').textContent = user ? user.name.split(' ')[0] : 'Log in';
+      document.getElementById('summaryPagesCount').textContent = `${reqCredits} ${reqCredits === 1 ? 'page' : 'pages'}`;
+      document.getElementById('summaryTopicsCount').textContent = `${totalTopics} ${totalTopics === 1 ? 'topic' : 'topics'}`;
+      document.getElementById('summaryCreditsReq').textContent = `${reqCredits} ${reqCredits === 1 ? 'credit' : 'credits'}`;
+      document.getElementById('summaryBalanceSpan').textContent = `${balance} credits`;
+      document.getElementById('creditsCountLabel').textContent = `${balance} credits`;
+      document.getElementById('historyCountPill').textContent = state.history.length;
+      document.getElementById('aiModeBadge').textContent = state.geminiApiKey ? 'Live Gemini AI Active' : 'Built-in Smart Engine';
+
+      const dot = document.getElementById('adminPendingDot');
+      dot.textContent = pendingCount;
+      dot.classList.toggle('hidden', pendingCount === 0);
+    }
+
+    // ==================== NOTE SYNTHESIS ENGINE ====================
+    function synthesizeTopicLocally(topicName) {
+      const clean = topicName.trim();
+      const key = clean.toLowerCase();
+
+      for (const k of Object.keys(TOPIC_KB)) {
+        if (key.includes(k) || k.includes(key)) {
+          return { title: clean, ...TOPIC_KB[k] };
+        }
+      }
+
+      const words = clean.split(/\s+/).filter(Boolean);
+      const core = words.slice(0, 4).join(' ');
+      return {
+        title: clean,
+        definition: `${clean} is a foundational concept studied for exams and practical problem-solving, focusing on how its core principles govern real-world systems and applications.`,
+        points: [
+          `Core Mechanism: Understand the step-by-step working of ${core} from input conditions to final outcome.`,
+          `Key Components: Break ${core} into structural parts, properties, and governing rules for structured answers.`,
+          `Advantages & Limitations: Note where ${core} performs best, common bottlenecks, and edge cases.`,
+          `Comparison & Contrast: Relate ${core} to closely connected syllabus topics to score high on analytical questions.`
+        ],
+        formula: `Key Framework: Definition → Core Principle → Diagram/Equation → Real Example`,
+        example: `In practical scenarios, ${clean} is applied to simplify workflows, optimize performance, and solve standard textbook numericals or case studies.`,
+        examTip: `Underline keywords for "${core}", draw a neat labeled block diagram, and end with 2 crisp bullet takeaways.`
+      };
+    }
+
+    async function generateTopicWithGemini(topicName) {
+      const prompt = `Create concise, exam-ready handwritten study notes for the topic: "${topicName}".
+Return strictly valid JSON with keys:
+{
+  "title": "${topicName}",
+  "definition": "2 crisp sentences defining the topic",
+  "points": ["4 concise exam-oriented bullet points with key terms"],
+  "formula": "1 key formula, rule, or memory framework",
+  "example": "1 short real-world example",
+  "examTip": "1 practical exam scoring tip"
+}`;
+
+      if (!state.geminiApiKey && window.location.protocol.startsWith('http') && window.location.hostname !== 'localhost') {
+        try {
+          const proxyRes = await fetch('/api/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topic: topicName })
+          });
+          if (proxyRes.ok) {
+            const data = await proxyRes.json();
+            if (data && data.definition) return data;
+          }
+        } catch (e) {}
+      }
+
+      if (state.geminiApiKey) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          });
+          if (res.ok) {
+            const json = await res.json();
+            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const parsed = JSON.parse(text);
+            if (parsed && parsed.definition && Array.isArray(parsed.points)) {
+              return parsed;
+            }
+          }
+        } catch (err) {
+          showToast('Gemini API fallback: using built-in note engine');
+        }
+      }
+
+      return synthesizeTopicLocally(topicName);
+    }
+
+    // ==================== RENDER HANDWRITTEN PAGES ====================
+    function renderNotebookPreview(docObj) {
+      state.lastGenerated = docObj;
+      const previewSec = document.getElementById('previewSection');
+      const printArea = document.getElementById('printArea');
+      document.getElementById('previewDocTitle').textContent = docObj.title;
+      document.getElementById('previewDocMeta').textContent = `${docObj.pages.length} handwritten ${docObj.pages.length === 1 ? 'page' : 'pages'} · Generated on ${docObj.date}`;
+
+      printArea.innerHTML = '';
+
+      docObj.pages.forEach((pageData, idx) => {
+        const sheet = document.createElement('article');
+        sheet.className = `notebook-sheet ${state.paperClass} ${state.fontClass} px-6 sm:pl-20 sm:pr-10 py-8`;
+        sheet.style.color = state.inkColor;
+
+        let topicsHtml = '';
+        pageData.sections.forEach((sec, sIdx) => {
+          const pointsHtml = sec.points.map((pt, i) => `
+            <li class="flex items-start gap-2">
+              <span class="font-bold text-rose-600 shrink-0">${i + 1}.</span>
+              <span>${highlightKeywords(escapeHtml(pt))}</span>
+            </li>
+          `).join('');
+
+          topicsHtml += `
+            <div class="${sIdx > 0 ? 'mt-7 pt-5 border-t border-dashed border-zinc-300/80' : ''}">
+              <h3 class="text-2xl font-bold red-underline mb-2" style="color: #b91c1c;">
+                ${sIdx + 1}. ${escapeHtml(sec.title)}
+              </h3>
+              <p class="mb-3">
+                <strong class="highlighter">Def:</strong> ${escapeHtml(sec.definition)}
+              </p>
+              <ul class="space-y-1.5 mb-3.5">
+                ${pointsHtml}
+              </ul>
+              <div class="sketch-box px-4 py-2.5 my-3 text-sm sm:text-base font-bold whitespace-pre-line">
+                ★ Key Formula / Rule:
+                ${escapeHtml(sec.formula)}
+              </div>
+              <p class="mb-2">
+                <strong class="text-rose-700">Example:</strong> ${escapeHtml(sec.example)}
+              </p>
+              <p class="text-sm sm:text-base italic opacity-90">
+                <span class="highlighter font-bold not-italic">Exam Tip:</span> ${escapeHtml(sec.examTip)}
+              </p>
+            </div>
+          `;
+        });
+
+        sheet.innerHTML = `
+          <div class="flex items-start justify-between border-b-2 border-rose-300/70 pb-2 mb-5">
+            <div>
+              <div class="text-xs font-sans uppercase tracking-wider text-zinc-400 font-semibold">${escapeHtml(docObj.title)}</div>
+            </div>
+            <div class="text-right text-sm leading-tight border border-rose-300/80 rounded px-2.5 py-1 bg-white/60">
+              <div>Date: ${escapeHtml(docObj.date)}</div>
+              <div>Page: ${idx + 1} / ${docObj.pages.length}</div>
+            </div>
+          </div>
+          ${topicsHtml}
+        `;
+        printArea.appendChild(sheet);
+      });
+
+      previewSec.classList.remove('hidden');
+      previewSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      refreshIcons();
+    }
+
+    function highlightKeywords(text) {
+      return text.replace(/^([^:]{2,35}:)/, '<strong class="underline decoration-amber-400 decoration-2">$1</strong>');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+      } else {
+        legacyCopy(text);
+      }
+    }
+    function legacyCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    // ==================== GENERATE ACTION ====================
+    async function handleGenerateNotes() {
+      const validPages = state.pages
+        .map(p => ({ ...p, topics: p.topics.map(t => t.trim()).filter(Boolean) }))
+        .filter(p => p.topics.length > 0);
+
+      if (validPages.length === 0) {
+        showToast('Please enter at least one topic first.');
+        return;
+      }
+
+      if (getActiveCredits() < validPages.length) {
+        showToast(`Need ${validPages.length} credits. Recharge via 0%-fee UPI in Pricing!`);
+        setView('pricing');
+        return;
+      }
+
+      const btn = document.getElementById('generateNotesBtn');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Writing handwritten pages...`;
+      refreshIcons();
+
+      try {
+        const renderedPages = [];
+        for (const page of validPages) {
+          const sections = [];
+          for (const topic of page.topics) {
+            const note = await generateTopicWithGemini(topic);
+            sections.push(note);
+          }
+          renderedPages.push({ sections });
+        }
+
+        const docTitle = document.getElementById('notebookTitleInput').value.trim() || 'Exam Revision Notes';
+        const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        const docObj = {
+          id: 'doc_' + Date.now(),
+          title: docTitle,
+          date: today,
+          pages: renderedPages
+        };
+
+        setActiveCredits(getActiveCredits() - validPages.length);
+        state.history.unshift(docObj);
+        saveState();
+        updateSummary();
+        renderNotebookPreview(docObj);
+        showToast(`Generated ${renderedPages.length} handwritten ${renderedPages.length === 1 ? 'page' : 'pages'}!`);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        refreshIcons();
+      }
+    }
+
+    // ==================== PDF DOWNLOAD ====================
+    async function handleDownloadPdf() {
+      if (!state.lastGenerated) return;
+      const sheets = document.querySelectorAll('#printArea .notebook-sheet');
+      if (!sheets.length) return;
+
+      const btn = document.getElementById('downloadPdfBtn');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Building PDF...`;
+      refreshIcons();
+
+      try {
+        if (window.jspdf && window.html2canvas) {
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+          const pageWidth = pdf.internal.pageSize.getWidth();
+          const pageHeight = pdf.internal.pageSize.getHeight();
+
+          for (let i = 0; i < sheets.length; i++) {
+            const canvas = await window.html2canvas(sheets[i], { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            const imgData = canvas.toDataURL('image/jpeg', 0.94);
+            const imgWidth = pageWidth;
+            const imgHeight = Math.min(pageHeight, (canvas.height * imgWidth) / canvas.width);
+            if (i > 0) pdf.addPage();
+            pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
+          }
+
+          const safeName = state.lastGenerated.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'scribnote-notes';
+          pdf.save(`${safeName}.pdf`);
+          showToast('PDF downloaded!');
+        } else {
+          window.print();
+        }
+      } catch (e) {
+        showToast('Opening print dialog to save PDF...');
+        window.print();
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+        refreshIcons();
+      }
+    }
+
+    // ==================== HISTORY ====================
+    function renderHistory() {
+      const container = document.getElementById('historyListContainer');
+      if (!state.history.length) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl border border-dashed border-zinc-300 p-10 text-center space-y-2">
+            <p class="text-sm font-semibold text-zinc-700">No generated notebooks yet</p>
+            <p class="text-xs text-zinc-500">Your generated handwritten PDFs will be saved here automatically.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.history.map((doc, idx) => `
+        <div class="bg-white rounded-2xl border border-zinc-200 p-4 flex flex-col justify-between gap-4 shadow-xs">
+          <div>
+            <div class="flex items-center justify-between text-xs text-zinc-500 mb-1">
+              <span>${escapeHtml(doc.date)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">${doc.pages.length} ${doc.pages.length === 1 ? 'page' : 'pages'}</span>
+            </div>
+            <h3 class="font-bold text-zinc-900">${escapeHtml(doc.title)}</h3>
+            <p class="text-xs text-zinc-500 mt-1 line-clamp-2">
+              ${escapeHtml(doc.pages.flatMap(p => p.sections.map(s => s.title)).join(' · '))}
+            </p>
+          </div>
+          <button type="button" data-open-history="${idx}" class="open-history-btn w-full py-2 rounded-xl bg-zinc-100 hover:bg-zinc-900 hover:text-white text-xs font-bold text-zinc-800 transition-colors">
+            Open Notebook Preview
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // ==================== LIBRARY & QUIZ ====================
+    function renderLibrary() {
+      const grid = document.getElementById('libraryGrid');
+      grid.innerHTML = LIBRARY_PACKS.map(pack => `
+        <div class="bg-white rounded-2xl border border-zinc-200 p-5 flex flex-col justify-between gap-4 shadow-xs hover:border-indigo-300 transition-colors">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold tracking-wide">${pack.tag}</span>
+              <span class="text-base font-extrabold text-zinc-900">${pack.price}</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-zinc-900">${pack.title}</h3>
+            <p class="text-sm text-zinc-600">${pack.subtitle}</p>
+            <p class="text-xs text-zinc-400 font-medium">${pack.meta}</p>
+          </div>
+          <div class="flex items-center gap-2 pt-2 border-t border-zinc-100">
+            <button type="button" data-preview-pack="${pack.id}" class="preview-pack-btn flex-1 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-indigo-600 transition-colors">
+              Free Handwritten Preview
+            </button>
+            <button type="button" data-quiz-pack="${pack.id}" class="quiz-pack-btn px-3.5 py-2 rounded-xl border border-zinc-200 text-zinc-800 text-xs font-bold hover:bg-zinc-100 transition-colors">
+              Practice Quiz
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openQuizModal(packId) {
+      const pack = LIBRARY_PACKS.find(p => p.id === packId);
+      if (!pack) return;
+      document.getElementById('quizModalTitle').textContent = pack.title;
+      const body = document.getElementById('quizBody');
+      body.innerHTML = pack.quiz.map((item, qIdx) => `
+        <div class="rounded-xl border border-zinc-200 p-4 space-y-2.5" data-quiz-card="${qIdx}">
+          <p class="text-sm font-bold text-zinc-900">${qIdx + 1}. ${escapeHtml(item.q)}</p>
+          <div class="space-y-1.5">
+            ${item.options.map((opt, oIdx) => `
+              <button type="button" data-q="${qIdx}" data-o="${oIdx}" data-ans="${item.ans}" data-exp="${escapeHtml(item.exp)}" class="quiz-opt-btn w-full text-left px-3 py-2 rounded-lg border border-zinc-200 text-xs sm:text-sm text-zinc-700 hover:bg-zinc-50 transition-colors">
+                ${String.fromCharCode(65 + oIdx)}. ${escapeHtml(opt)}
+              </button>
+            `).join('')}
+          </div>
+          <p id="quizExp-${qIdx}" class="hidden text-xs font-medium rounded-lg p-2.5"></p>
+        </div>
+      `).join('');
+      document.getElementById('quizModal').classList.remove('hidden');
+    }
+
+    // ==================== HELPERS ====================
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    function syncStyleControls() {
+      document.getElementById('fontSelect').value = state.fontClass;
+      document.getElementById('paperSelect').value = state.paperClass;
+      document.querySelectorAll('.ink-swatch').forEach(btn => {
+        const active = btn.dataset.ink === state.inkColor;
+        btn.classList.toggle('ring-2', active);
+        btn.classList.toggle('ring-offset-2', active);
+        btn.classList.toggle('ring-zinc-900', active);
+      });
+      if (state.lastGenerated) renderNotebookPreview(state.lastGenerated);
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    function bindEvents() {
+      // Navigation
+      document.querySelectorAll('.nav-btn, .nav-btn-mobile, .footer-nav').forEach(btn => {
+        btn.addEventListener('click', () => setView(btn.dataset.nav));
+      });
+      document.getElementById('brandHomeBtn').addEventListener('click', () => setView('home'));
+      document.getElementById('creditsBadgeBtn').addEventListener('click', () => setView('pricing'));
+      document.getElementById('goPricingFromBanner').addEventListener('click', () => setView('pricing'));
+      document.getElementById('homeBrowseLibraryBtn').addEventListener('click', () => setView('library'));
+      document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+        document.getElementById('mobileNavDrawer').classList.toggle('hidden');
+      });
+
+      // Auth Modal Events
+      document.getElementById('authNavBtn').addEventListener('click', () => openAuthModal('login'));
+      document.getElementById('closeAuthBtn').addEventListener('click', () => {
+        document.getElementById('authModal').classList.add('hidden');
+      });
+      document.getElementById('tabLoginBtn').addEventListener('click', () => setAuthMode('login'));
+      document.getElementById('tabSignupBtn').addEventListener('click', () => setAuthMode('signup'));
+
+      document.getElementById('authForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('authEmailInput').value.trim().toLowerCase();
+        const password = document.getElementById('authPasswordInput').value;
+        const name = document.getElementById('authNameInput').value.trim() || email.split('@')[0];
+        const errEl = document.getElementById('authErrorMsg');
+
+        if (state.authMode === 'signup') {
+          if (state.users[email]) {
+            errEl.textContent = 'Account already exists. Please log in instead.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          state.users[email] = { name, email, password, credits: 5 };
+          state.currentUserEmail = email;
+          saveState();
+          updateSummary();
+          renderUserPayments();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast(`Welcome ${name}! 5 free credits added.`);
+        } else {
+          const existing = state.users[email];
+          if (!existing || existing.password !== password) {
+            errEl.textContent = 'Invalid email or password. Try signing up first!';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          state.currentUserEmail = email;
+          saveState();
+          updateSummary();
+          renderUserPayments();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast(`Logged in as ${existing.name}!`);
+        }
+      });
+
+      document.getElementById('logoutBtn').addEventListener('click', () => {
+        state.currentUserEmail = null;
+        saveState();
+        updateSummary();
+        renderUserPayments();
+        document.getElementById('authModal').classList.add('hidden');
+        showToast('Logged out.');
+      });
+
+      // Direct UPI Payment Modal
+      document.querySelectorAll('.buy-pack-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openUpiModal({
+            credits: Number(btn.dataset.buyCredits),
+            price: Number(btn.dataset.packPrice),
+            name: btn.dataset.packName
+          });
+        });
+      });
+
+      document.getElementById('closeUpiBtn').addEventListener('click', () => {
+        document.getElementById('upiModal').classList.add('hidden');
+      });
+
+      document.getElementById('copyUpiIdBtn').addEventListener('click', () => {
+        copyTextFallback(state.merchantUpi);
+        showToast(`Copied UPI ID: ${state.merchantUpi}`);
+      });
+
+      document.getElementById('fillTestUtrBtn').addEventListener('click', () => {
+        const fakeUtr = '42' + Math.floor(1000000000 + Math.random() * 9000000000);
+        document.getElementById('upiUtrInput').value = fakeUtr;
+      });
+
+      document.getElementById('upiUtrForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!state.pendingPack || !state.currentUserEmail) return;
+        const utr = document.getElementById('upiUtrInput').value.trim();
+        if (utr.length < 6) {
+          showToast('Please enter a valid UTR / Transaction ID.');
+          return;
+        }
+        const user = state.users[state.currentUserEmail];
+        state.paymentRequests.unshift({
+          id: 'req_' + Date.now(),
+          email: user.email,
+          userName: user.name,
+          packName: state.pendingPack.name,
+          credits: state.pendingPack.credits,
+          price: state.pendingPack.price,
+          utr,
+          status: 'pending',
+          createdAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+        });
+        saveState();
+        updateSummary();
+        renderUserPayments();
+        document.getElementById('upiModal').classList.add('hidden');
+        showToast('UTR submitted! Approve it in the Admin Shield panel.');
+      });
+
+      // Admin Approvals Modal
+      const openAdmin = () => {
+        renderAdminRequests();
+        document.getElementById('adminModal').classList.remove('hidden');
+      };
+      document.getElementById('openAdminBtn').addEventListener('click', openAdmin);
+      document.getElementById('pricingOpenAdminBtn').addEventListener('click', openAdmin);
+      document.getElementById('closeAdminBtn').addEventListener('click', () => {
+        document.getElementById('adminModal').classList.add('hidden');
+      });
+
+      document.getElementById('adminRequestsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('.admin-act-btn');
+        if (!btn) return;
+        const req = state.paymentRequests.find(r => r.id === btn.dataset.reqId);
+        if (!req || req.status !== 'pending') return;
+
+        if (btn.dataset.adminAction === 'approve') {
+          req.status = 'approved';
+          if (state.users[req.email]) {
+            state.users[req.email].credits += req.credits;
+          }
+          showToast(`Approved! +${req.credits} credits added to ${req.userName}.`);
+        } else {
+          req.status = 'rejected';
+          showToast('Payment request rejected.');
+        }
+        saveState();
+        updateSummary();
+        renderAdminRequests();
+        renderUserPayments();
+      });
+
+      // Home quick topic
+      document.getElementById('homeQuickGenerateBtn').addEventListener('click', () => {
+        const val = document.getElementById('homeQuickTopicInput').value.trim();
+        if (!val) {
+          showToast('Type a topic name first!');
+          return;
+        }
+        state.pages = [{ id: 'p1', topics: [val] }];
+        document.getElementById('notebookTitleInput').value = val;
+        setView('generate');
+        setGenerateSubtab('builder');
+        setInputMode('manual');
+        renderPagesBuilder();
+        handleGenerateNotes();
+      });
+
+      document.querySelectorAll('.quick-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          document.getElementById('homeQuickTopicInput').value = pill.dataset.topic;
+          document.getElementById('homeQuickGenerateBtn').click();
+        });
+      });
+
+      // Generate Sub-tabs
+      document.getElementById('subtabGenerateBtn').addEventListener('click', () => setGenerateSubtab('builder'));
+      document.getElementById('subtabHistoryBtn').addEventListener('click', () => setGenerateSubtab('history'));
+
+      // Input modes
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        btn.addEventListener('click', () => setInputMode(btn.dataset.inputMode));
+      });
+
+      // Manual Builder delegation
+      const pagesContainer = document.getElementById('pagesListContainer');
+      pagesContainer.addEventListener('input', (e) => {
+        if (e.target.classList.contains('topic-input')) {
+          const p = Number(e.target.dataset.page);
+          const t = Number(e.target.dataset.topicIdx);
+          state.pages[p].topics[t] = e.target.value;
+          updateSummary();
+        }
+      });
+
+      pagesContainer.addEventListener('click', (e) => {
+        const addTopicBtn = e.target.closest('.add-topic-btn');
+        if (addTopicBtn) {
+          const p = Number(addTopicBtn.dataset.page);
+          if (state.pages[p].topics.length < 4) {
+            state.pages[p].topics.push('');
+            renderPagesBuilder();
+          }
+          return;
+        }
+        const remTopicBtn = e.target.closest('.remove-topic-btn');
+        if (remTopicBtn) {
+          const p = Number(remTopicBtn.dataset.page);
+          const t = Number(remTopicBtn.dataset.topicIdx);
+          state.pages[p].topics.splice(t, 1);
+          renderPagesBuilder();
+          return;
+        }
+        const remPageBtn = e.target.closest('.remove-page-btn');
+        if (remPageBtn) {
+          const p = Number(remPageBtn.dataset.removePage);
+          state.pages.splice(p, 1);
+          renderPagesBuilder();
+        }
+      });
+
+      document.getElementById('addPageBtn').addEventListener('click', () => {
+        if (state.pages.length >= 24) {
+          showToast('Maximum 24 pages per notebook.');
+          return;
+        }
+        state.pages.push({ id: 'p_' + Date.now(), topics: [''] });
+        renderPagesBuilder();
+      });
+
+      document.getElementById('loadSampleSyllabusBtn').addEventListener('click', () => {
+        state.pages = [
+          { id: 's1', topics: ['Operating Systems', 'Process vs Thread'] },
+          { id: 's2', topics: ['Computer Networks', 'Cloud Computing'] }
+        ];
+        document.getElementById('notebookTitleInput').value = 'CS Core Exam Notes';
+        renderPagesBuilder();
+        showToast('Loaded 2 sample pages (4 topics).');
+      });
+
+      // Organise Syllabus
+      document.getElementById('organiseSyllabusBtn').addEventListener('click', () => {
+        const raw = document.getElementById('syllabusTextarea').value.trim();
+        if (!raw) {
+          showToast('Paste your syllabus text first.');
+          return;
+        }
+        const lines = raw.split(/\n+/).map(l => l.trim()).filter(Boolean);
+        const organised = [];
+        lines.forEach(line => {
+          const cleaned = line.replace(/^(unit\s*\d+|chapter\s*\d+|module\s*\d+)\s*[:\-–]\s*/i, '');
+          const parts = cleaned.split(/[,;•|]+/).map(s => s.trim()).filter(Boolean);
+          if (parts.length) {
+            for (let i = 0; i < parts.length; i += 2) {
+              organised.push({ id: 'org_' + Date.now() + '_' + organised.length, topics: parts.slice(i, i + 2) });
+            }
+          }
+        });
+        if (!organised.length) {
+          showToast('Could not detect topics. Try separating with commas or new lines.');
+          return;
+        }
+        state.pages = organised.slice(0, 24);
+        setInputMode('manual');
+        renderPagesBuilder();
+        showToast(`Organised into ${state.pages.length} notebook pages!`);
+      });
+
+      // From YouTube / Raw Notes
+      document.getElementById('extractNotesBtn').addEventListener('click', () => {
+        const title = document.getElementById('ytUrlInput').value.trim();
+        const subject = document.getElementById('ytSubjectInput').value.trim();
+        const raw = document.getElementById('rawNotesTextarea').value.trim();
+        if (!raw && !title) {
+          showToast('Enter a video title or paste lecture notes.');
+          return;
+        }
+        const chunks = raw
+          ? raw.split(/[\n.!?]+/).map(s => s.trim()).filter(s => s.length > 4).slice(0, 6)
+          : [title];
+        state.pages = [{ id: 'yt_1', topics: chunks.slice(0, 2) }];
+        if (chunks.length > 2) state.pages.push({ id: 'yt_2', topics: chunks.slice(2, 4) });
+        if (subject || title) document.getElementById('notebookTitleInput').value = subject || title;
+        setInputMode('manual');
+        renderPagesBuilder();
+        showToast('Converted into structured study pages!');
+      });
+
+      // Style controls
+      document.getElementById('fontSelect').addEventListener('change', (e) => {
+        state.fontClass = e.target.value;
+        saveState();
+        syncStyleControls();
+      });
+      document.getElementById('paperSelect').addEventListener('change', (e) => {
+        state.paperClass = e.target.value;
+        saveState();
+        syncStyleControls();
+      });
+      document.querySelectorAll('.ink-swatch').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.inkColor = btn.dataset.ink;
+          saveState();
+          syncStyleControls();
+        });
+      });
+
+      // Generate & Export
+      document.getElementById('generateNotesBtn').addEventListener('click', () => handleGenerateNotes());
+      document.getElementById('printPdfBtn').addEventListener('click', () => window.print());
+      document.getElementById('downloadPdfBtn').addEventListener('click', handleDownloadPdf);
+
+      // History actions
+      document.getElementById('historyListContainer').addEventListener('click', (e) => {
+        const btn = e.target.closest('.open-history-btn');
+        if (!btn) return;
+        const idx = Number(btn.dataset.openHistory);
+        const doc = state.history[idx];
+        if (doc) {
+          setGenerateSubtab('builder');
+          renderNotebookPreview(doc);
+        }
+      });
+
+      document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+        state.history = [];
+        saveState();
+        updateSummary();
+        renderHistory();
+        showToast('History cleared.');
+      });
+
+      // Library actions
+      document.getElementById('libraryGrid').addEventListener('click', (e) => {
+        const prevBtn = e.target.closest('.preview-pack-btn');
+        if (prevBtn) {
+          const pack = LIBRARY_PACKS.find(p => p.id === prevBtn.dataset.previewPack);
+          if (!pack) return;
+          const docObj = {
+            id: 'preview_' + pack.id,
+            title: `${pack.title} (Free Preview)`,
+            date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+            pages: [{ sections: pack.previewTopics.map(t => synthesizeTopicLocally(t)) }]
+          };
+          setView('generate');
+          setGenerateSubtab('builder');
+          renderNotebookPreview(docObj);
+          showToast(`Opened free preview for ${pack.title}`);
+          return;
+        }
+        const quizBtn = e.target.closest('.quiz-pack-btn');
+        if (quizBtn) {
+          openQuizModal(quizBtn.dataset.quizPack);
+        }
+      });
+
+      // Quiz Modal interaction
+      document.getElementById('closeQuizBtn').addEventListener('click', () => {
+        document.getElementById('quizModal').classList.add('hidden');
+      });
+      document.getElementById('quizBody').addEventListener('click', (e) => {
+        const optBtn = e.target.closest('.quiz-opt-btn');
+        if (!optBtn) return;
+        const qIdx = optBtn.dataset.q;
+        const chosen = Number(optBtn.dataset.o);
+        const ans = Number(optBtn.dataset.ans);
+        const exp = optBtn.dataset.exp;
+        const card = optBtn.closest('[data-quiz-card]');
+        card.querySelectorAll('.quiz-opt-btn').forEach(b => {
+          b.disabled = true;
+          const idx = Number(b.dataset.o);
+          if (idx === ans) {
+            b.className = 'quiz-opt-btn w-full text-left px-3 py-2 rounded-lg border border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold text-xs sm:text-sm';
+          } else if (idx === chosen && chosen !== ans) {
+            b.className = 'quiz-opt-btn w-full text-left px-3 py-2 rounded-lg border border-rose-400 bg-rose-50 text-rose-900 text-xs sm:text-sm';
+          }
+        });
+        const expEl = document.getElementById('quizExp-' + qIdx);
+        expEl.classList.remove('hidden');
+        expEl.className = chosen === ans
+          ? 'text-xs font-medium rounded-lg p-2.5 bg-emerald-50 text-emerald-800'
+          : 'text-xs font-medium rounded-lg p-2.5 bg-amber-50 text-amber-900';
+        expEl.textContent = (chosen === ans ? 'Correct! ' : 'Not quite. ') + exp;
+      });
+
+      // Settings Modal
+      document.getElementById('openSettingsBtn').addEventListener('click', () => {
+        document.getElementById('geminiKeyInput').value = state.geminiApiKey;
+        document.getElementById('merchantUpiInput').value = state.merchantUpi;
+        document.getElementById('merchantNameInput').value = state.merchantName;
+        document.getElementById('settingsModal').classList.remove('hidden');
+      });
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+        document.getElementById('settingsModal').classList.add('hidden');
+      });
+      document.getElementById('saveGeminiKeyBtn').addEventListener('click', () => {
+        state.geminiApiKey = document.getElementById('geminiKeyInput').value.trim();
+        const upi = document.getElementById('merchantUpiInput').value.trim();
+        const mName = document.getElementById('merchantNameInput').value.trim();
+        if (upi) state.merchantUpi = upi;
+        if (mName) state.merchantName = mName;
+        saveState();
+        updateSummary();
+        document.getElementById('settingsModal').classList.add('hidden');
+        showToast('Settings saved! UPI ID updated.');
+      });
+      document.getElementById('clearGeminiKeyBtn').addEventListener('click', () => {
+        state.geminiApiKey = '';
+        document.getElementById('geminiKeyInput').value = '';
+        saveState();
+        updateSummary();
+        document.getElementById('settingsModal').classList.add('hidden');
+        showToast('API key cleared — using Built-in Engine.');
+      });
+    }
+
+    // ==================== INIT ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderLibrary();
+      renderPagesBuilder();
+      setInputMode('manual');
+      setView('generate');
+      syncStyleControls();
+      bindEvents();
+      refreshIcons();
+    });
+
+    // ==================== LIVE CLOUD LAYER (SUPABASE + TELEGRAM + CONFIG.JS) ====================
+    let sb = null;
+    let cloudProfile = null;
+
+    function isCloudEnabled() {
+      return !!sb;
+    }
+
+    async function initCloudMode() {
+      const cfg = window.SCRIBNOTE_CONFIG || {};
+      if (cfg.UPI_ID && cfg.UPI_ID !== 'yourname@okaxis') state.merchantUpi = cfg.UPI_ID;
+      if (cfg.MERCHANT_NAME) state.merchantName = cfg.MERCHANT_NAME;
+
+      if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase) {
+        sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+        await syncCloudSession();
+        sb.auth.onAuthStateChange(async () => {
+          await syncCloudSession();
+        });
+      }
+      updateSummary();
+    }
+
+    async function syncCloudSession() {
+      if (!sb) return;
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session || !session.user) {
+        cloudProfile = null;
+        state.currentUserEmail = null;
+        state.paymentRequests = [];
+        document.getElementById('openAdminBtn').classList.add('hidden');
+        document.getElementById('pricingOpenAdminBtn').classList.add('hidden');
+        updateSummary();
+        renderUserPayments();
+        return;
+      }
+
+      const { data: prof } = await sb
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .single();
+
+      if (prof) {
+        cloudProfile = prof;
+        state.currentUserEmail = prof.email;
+        state.users[prof.email] = {
+          name: prof.full_name || prof.email.split('@')[0],
+          email: prof.email,
+          credits: prof.credits
+        };
+        const cfg = window.SCRIBNOTE_CONFIG || {};
+        const isAdmin = !!prof.is_admin || (cfg.ADMIN_EMAIL && prof.email.toLowerCase() === cfg.ADMIN_EMAIL.toLowerCase());
+        document.getElementById('openAdminBtn').classList.toggle('hidden', !isAdmin);
+        document.getElementById('pricingOpenAdminBtn').classList.toggle('hidden', !isAdmin);
+      }
+
+      await refreshCloudPayments();
+      updateSummary();
+      renderUserPayments();
+    }
+
+    async function refreshCloudPayments() {
+      if (!sb) return;
+      const { data } = await sb
+        .from('upi_payments')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (Array.isArray(data)) {
+        state.paymentRequests = data.map(r => ({
+          id: r.id,
+          email: r.email,
+          userName: r.user_name || r.email,
+          packName: r.pack_name,
+          credits: r.credits,
+          price: r.amount_inr,
+          utr: r.utr,
+          status: r.status,
+          createdAt: new Date(r.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+        }));
+      }
+      updateSummary();
+    }
+
+    // Override handlers cleanly when Supabase cloud mode is active
+    function attachCloudOverrides() {
+      const authForm = document.getElementById('authForm');
+      authForm.addEventListener('submit', async (e) => {
+        if (!isCloudEnabled()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const email = document.getElementById('authEmailInput').value.trim().toLowerCase();
+        const password = document.getElementById('authPasswordInput').value;
+        const name = document.getElementById('authNameInput').value.trim() || email.split('@')[0];
+        const errEl = document.getElementById('authErrorMsg');
+        errEl.classList.add('hidden');
+
+        if (state.authMode === 'signup') {
+          const { error } = await sb.auth.signUp({
+            email,
+            password,
+            options: { data: { full_name: name } }
+          });
+          if (error) {
+            errEl.textContent = error.message;
+            errEl.classList.remove('hidden');
+            return;
+          }
+          await syncCloudSession();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast('Account created! +5 free credits added.');
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) {
+            errEl.textContent = error.message;
+            errEl.classList.remove('hidden');
+            return;
+          }
+          await syncCloudSession();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast('Logged in successfully!');
+        }
+      }, true);
+
+      document.getElementById('logoutBtn').addEventListener('click', async (e) => {
+        if (!isCloudEnabled()) return;
+        e.stopImmediatePropagation();
+        await sb.auth.signOut();
+        await syncCloudSession();
+        document.getElementById('authModal').classList.add('hidden');
+        showToast('Logged out.');
+      }, true);
+
+      document.getElementById('upiUtrForm').addEventListener('submit', async (e) => {
+        if (!isCloudEnabled()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!state.pendingPack || !cloudProfile) return;
+        const utr = document.getElementById('upiUtrInput').value.trim();
+        if (utr.length < 6) {
+          showToast('Please enter a valid 12-digit UTR.');
+          return;
+        }
+        const { error } = await sb.from('upi_payments').insert({
+          user_id: cloudProfile.id,
+          email: cloudProfile.email,
+          user_name: cloudProfile.full_name || cloudProfile.email,
+          pack_name: state.pendingPack.name,
+          amount_inr: state.pendingPack.price,
+          credits: state.pendingPack.credits,
+          utr
+        });
+        if (error) {
+          showToast(error.message.includes('duplicate') ? 'This UTR was already submitted.' : error.message);
+          return;
+        }
+        // Fire-and-forget Telegram notification via Vercel API
+        fetch('/api/notify-telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userName: cloudProfile.full_name || cloudProfile.email,
+            email: cloudProfile.email,
+            packName: state.pendingPack.name,
+            price: state.pendingPack.price,
+            credits: state.pendingPack.credits,
+            utr
+          })
+        }).catch(() => {});
+
+        await refreshCloudPayments();
+        renderUserPayments();
+        document.getElementById('upiModal').classList.add('hidden');
+        showToast('UTR submitted! Credits will be added once verified.');
+      }, true);
+
+      document.getElementById('adminRequestsList').addEventListener('click', async (e) => {
+        if (!isCloudEnabled()) return;
+        const btn = e.target.closest('.admin-act-btn');
+        if (!btn) return;
+        e.stopImmediatePropagation();
+        const reqId = btn.dataset.reqId;
+        const fn = btn.dataset.adminAction === 'approve' ? 'approve_upi_payment' : 'reject_upi_payment';
+        const { error } = await sb.rpc(fn, { p_payment_id: reqId });
+        if (error) {
+          showToast(error.message);
+          return;
+        }
+        await syncCloudSession();
+        renderAdminRequests();
+        showToast(btn.dataset.adminAction === 'approve' ? 'Approved! Credits added.' : 'Payment rejected.');
+      }, true);
+
+      // Wrap handleGenerateNotes to deduct real Supabase credits
+      const origGenerate = handleGenerateNotes;
+      handleGenerateNotes = async function () {
+        if (!isCloudEnabled()) return origGenerate();
+        if (!cloudProfile) {
+          showToast('Please log in or sign up to generate notes!');
+          openAuthModal('signup');
+          return;
+        }
+        const validPages = state.pages
+          .map(p => ({ ...p, topics: p.topics.map(t => t.trim()).filter(Boolean) }))
+          .filter(p => p.topics.length > 0);
+        if (!validPages.length) {
+          showToast('Please enter at least one topic first.');
+          return;
+        }
+        if (cloudProfile.credits < validPages.length) {
+          showToast(`Need ${validPages.length} credits. Recharge via UPI in Pricing!`);
+          setView('pricing');
+          return;
+        }
+        const { data: newBal, error } = await sb.rpc('deduct_credits', { p_amount: validPages.length });
+        if (error) {
+          showToast(error.message);
+          return;
+        }
+        await origGenerate();
+        // Sync exact server balance after generation
+        cloudProfile.credits = newBal;
+        state.users[cloudProfile.email].credits = newBal;
+        updateSummary();
+      };
+      document.getElementById('generateNotesBtn').onclick = null;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      attachCloudOverrides();
+      initCloudMode();
+    });
+
+  </script>
+</body>
+</html>
