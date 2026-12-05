@@ -11,6 +11,6 @@ window.SCRIBNOTE_CONFIG = {
 
   // 3. Free Supabase Cloud Setup (https://supabase.com -> Project Settings -> API)
   // Leave blank to run in local demo mode
-  SUPABASE_URL: "https://ehpawhrhniiiyptgrfop.supabase.co/rest/v1/",                   // e.g. "https://abcdefgh.supabase.co"
+  SUPABASE_URL: "https://ehpawhrhniiiyptgrfop.supabase.co",                   // e.g. "https://abcdefgh.supabase.co"
   SUPABASE_ANON_KEY: "sb_publishable_Tc81WRwUtnNya4dlijk3ew_mzRSrdYo"               // e.g. "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
 };
