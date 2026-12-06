@@ -1168,7 +1168,7 @@
       document.getElementById('upiUtrInput').value = '';
 
       const note = encodeURIComponent(`ScribNote-${pack.credits}cr`);
-      const upiUrl = `upi://pay?pa=${encodeURIComponent(state.merchantUpi)}&pn=${encodeURIComponent(state.merchantName)}&am=${pack.price}&cu=INR&tn=${note}`;
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(state.merchantUpi)}&pn=${encodeURIComponent(state.merchantName)}&cu=INR`;
       document.getElementById('upiDeepLinkBtn').href = upiUrl;
 
       const qrBox = document.getElementById('upiQrBox');
