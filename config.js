@@ -1,16 +1,13 @@
-// ============================================================
-// SCRIBNOTE AI — SITE CONFIGURATION (Edit these values before deploy)
-// ============================================================
 window.SCRIBNOTE_CONFIG = {
-  // 1. Your Direct UPI Details (0% fee — money goes directly to your bank)
-  UPI_ID: "rajeev65@ptyes",          // <-- Apni real GPay/PhonePe/Paytm UPI ID yahan daalein
-  MERCHANT_NAME: "Rajeev Kumar",      // <-- QR scan par jo naam dikhega
-
-  // 2. Admin Email (Only this account sees the Admin UPI Approval Shield in live mode)
-  ADMIN_EMAIL: "rajeev.official82@gmail.com", // <-- Jis email se aap Admin login karenge
-
-  // 3. Free Supabase Cloud Setup (https://supabase.com -> Project Settings -> API)
-  // Leave blank to run in local demo mode
-  SUPABASE_URL: "https://ehpawhrhniiiyptgrfop.supabase.co",                   // e.g. "https://abcdefgh.supabase.co"
-  SUPABASE_ANON_KEY: "sb_publishable_Tc81WRwUtnNya4dlijk3ew_mzRSrdYo"               // e.g. "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+  UPI_ID: "rajeev65@ptyes",
+  MERCHANT_NAME: "Rajeev Kumar",
+  ADMIN_EMAIL: "rajeev.official82@gmail.com",
+  FIREBASE_CONFIG: {
+    apiKey: "AIzaSyBaSJEuYSAfMkV54v8woqwGqsZzKR1k4Tc",
+    authDomain: "scribnote-ai.firebaseapp.com",
+    projectId: "scribnote-ai",
+    storageBucket: "scribnote-ai.firebasestorage.app",
+    messagingSenderId: "592916890356",
+    appId: "1:592916890356:web:4609c94e327322d43814a1"
+  }
 };

@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      // New user can create their own profile with max 5 welcome credits and isAdmin = false
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.credits == 5
+        && request.resource.data.isAdmin == false;
+      // Normal user can ONLY deduct credits (cannot increase credits or set isAdmin)
+      allow update: if isAdmin() || (
+        isSignedIn() && request.auth.uid == userId
+        && request.resource.data.isAdmin == resource.data.isAdmin
+        && request.resource.data.credits <= resource.data.credits
+        && request.resource.data.credits >= 0
+      );
+    }
+
+    match /upi_payments/{paymentId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+  }
+}

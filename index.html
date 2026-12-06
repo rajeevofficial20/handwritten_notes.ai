@@ -9,7 +9,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="/config.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -512,7 +514,7 @@
         <p class="text-sm text-zinc-500">Pay directly via any UPI app — no Razorpay needed. 1 credit = 1 handwritten PDF page. Credits never expire.</p>
       </div>
 
-     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-2xl border border-zinc-200 p-5 flex flex-col justify-between space-y-5">
           <div>
             <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold mb-3">Try now</span>
@@ -602,6 +604,10 @@
 
       <!-- Login / Signup Form -->
       <div id="authFormView" class="space-y-4">
+        <button type="button" id="googleLoginBtn" class="w-full py-2.5 rounded-xl border border-zinc-300 bg-white text-zinc-800 text-sm font-bold hover:bg-zinc-50 transition-colors flex items-center justify-center gap-2">
+          <span>Continue with Google</span>
+        </button>
+        <div class="relative text-center text-[11px] text-zinc-400"><span>or use email</span></div>
         <div class="grid grid-cols-2 bg-zinc-100 p-1 rounded-xl">
           <button type="button" id="tabLoginBtn" class="py-1.5 rounded-lg text-xs font-bold bg-white text-zinc-900 shadow-xs">Log in</button>
           <button type="button" id="tabSignupBtn" class="py-1.5 rounded-lg text-xs font-bold text-zinc-600">Sign up (+5 free)</button>
@@ -2199,33 +2205,37 @@ Return strictly valid JSON with keys:
       refreshIcons();
     });
 
-    // ==================== LIVE CLOUD LAYER (SUPABASE + TELEGRAM + CONFIG.JS) ====================
-    let sb = null;
+    // ==================== LIVE CLOUD LAYER (FIREBASE AUTH + FIRESTORE + TELEGRAM) ====================
+    let fbAuth = null;
+    let fbDb = null;
     let cloudProfile = null;
 
     function isCloudEnabled() {
-      return !!sb;
+      return !!(fbAuth && fbDb);
     }
 
-    async function initCloudMode() {
+    function initFirebaseMode() {
       const cfg = window.SCRIBNOTE_CONFIG || {};
-      if (cfg.UPI_ID && cfg.UPI_ID !== 'yourname@okaxis') state.merchantUpi = cfg.UPI_ID;
+      if (cfg.UPI_ID) state.merchantUpi = cfg.UPI_ID;
       if (cfg.MERCHANT_NAME) state.merchantName = cfg.MERCHANT_NAME;
 
-      if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase) {
-        sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-        await syncCloudSession();
-        sb.auth.onAuthStateChange(async () => {
-          await syncCloudSession();
+      const fbCfg = cfg.FIREBASE_CONFIG || {};
+      if (fbCfg.apiKey && fbCfg.projectId && window.firebase) {
+        if (!window.firebase.apps.length) {
+          window.firebase.initializeApp(fbCfg);
+        }
+        fbAuth = window.firebase.auth();
+        fbDb = window.firebase.firestore();
+
+        fbAuth.onAuthStateChanged(async (user) => {
+          await syncFirebaseUser(user);
         });
       }
       updateSummary();
     }
 
-    async function syncCloudSession() {
-      if (!sb) return;
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session || !session.user) {
+    async function syncFirebaseUser(user) {
+      if (!user) {
         cloudProfile = null;
         state.currentUserEmail = null;
         state.paymentRequests = [];
@@ -2236,66 +2246,105 @@ Return strictly valid JSON with keys:
         return;
       }
 
-      let { data: prof } = await sb
-        .from('profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .maybeSingle();
+      const userRef = fbDb.collection('users').doc(user.uid);
+      let snap = await userRef.get();
 
-      if (!prof) {
-        // Fallback if profile row wasn't readable yet
-        prof = {
-          id: session.user.id,
-          email: session.user.email,
-          full_name: session.user.user_metadata?.full_name || session.user.email.split('@')[0],
+      if (!snap.exists) {
+        const defaultName = user.displayName || (user.email ? user.email.split('@')[0] : 'Student');
+        await userRef.set({
+          email: (user.email || '').toLowerCase(),
+          fullName: defaultName,
           credits: 5,
-          is_admin: false
-        };
+          isAdmin: false,
+          createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+        });
+        snap = await userRef.get();
       }
 
-      cloudProfile = prof;
-      state.currentUserEmail = prof.email;
-      state.users[prof.email] = {
-        name: prof.full_name || prof.email.split('@')[0],
-        email: prof.email,
-        credits: prof.credits
+      const data = snap.data() || {};
+      const cfg = window.SCRIBNOTE_CONFIG || {};
+      const isAdmin = !!data.isAdmin;
+      const credits = isAdmin ? 999999 : (typeof data.credits === 'number' ? data.credits : 5);
+
+      cloudProfile = {
+        uid: user.uid,
+        email: data.email || user.email,
+        fullName: data.fullName || user.displayName || user.email.split('@')[0],
+        credits,
+        isAdmin
       };
-      const isAdmin = !!prof.is_admin;
+
+      state.currentUserEmail = cloudProfile.email;
+      state.users[cloudProfile.email] = {
+        name: cloudProfile.fullName,
+        email: cloudProfile.email,
+        credits: cloudProfile.credits
+      };
+
       document.getElementById('openAdminBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('pricingOpenAdminBtn').classList.toggle('hidden', !isAdmin);
 
-      await refreshCloudPayments();
+      await refreshFirebasePayments();
       updateSummary();
       renderUserPayments();
     }
 
-    async function refreshCloudPayments() {
-      if (!sb) return;
-      const { data } = await sb
-        .from('upi_payments')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (Array.isArray(data)) {
-        state.paymentRequests = data.map(r => ({
-          id: r.id,
-          email: r.email,
-          userName: r.user_name || r.email,
-          packName: r.pack_name,
-          credits: r.credits,
-          price: r.amount_inr,
-          utr: r.utr,
-          status: r.status,
-          createdAt: new Date(r.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-        }));
+    async function refreshFirebasePayments() {
+      if (!fbDb || !cloudProfile) return;
+      try {
+        let q = fbDb.collection('upi_payments');
+        if (!cloudProfile.isAdmin) {
+          q = q.where('userId', '==', cloudProfile.uid);
+        }
+        const snap = await q.get();
+        const rows = [];
+        snap.forEach(doc => {
+          const r = doc.data();
+          const ts = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate() : new Date();
+          rows.push({
+            id: doc.id,
+            userId: r.userId,
+            email: r.email,
+            userName: r.userName || r.email,
+            packName: r.packName,
+            credits: r.credits,
+            price: r.amountInr,
+            utr: r.utr,
+            status: r.status,
+            tsMs: ts.getTime(),
+            createdAt: ts.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+          });
+        });
+        rows.sort((a, b) => b.tsMs - a.tsMs);
+        state.paymentRequests = rows.slice(0, 50);
+      } catch (e) {
+        // Ignore read error
       }
       updateSummary();
     }
 
-    // Override handlers cleanly when Supabase cloud mode is active
-    function attachCloudOverrides() {
-      const authForm = document.getElementById('authForm');
-      authForm.addEventListener('submit', async (e) => {
+    function attachFirebaseOverrides() {
+      // Google Sign-In button
+      document.getElementById('googleLoginBtn').addEventListener('click', async () => {
+        if (!isCloudEnabled()) {
+          showToast('Add your Firebase config in config.js first!');
+          return;
+        }
+        const errEl = document.getElementById('authErrorMsg');
+        errEl.classList.add('hidden');
+        try {
+          const provider = new window.firebase.auth.GoogleAuthProvider();
+          await fbAuth.signInWithPopup(provider);
+          document.getElementById('authModal').classList.add('hidden');
+          showToast('Signed in with Google!');
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        }
+      });
+
+      // Email / Password Login & Signup
+      document.getElementById('authForm').addEventListener('submit', async (e) => {
         if (!isCloudEnabled()) return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -2305,47 +2354,36 @@ Return strictly valid JSON with keys:
         const errEl = document.getElementById('authErrorMsg');
         errEl.classList.add('hidden');
 
-        if (state.authMode === 'signup') {
-          const { data, error } = await sb.auth.signUp({
-            email,
-            password,
-            options: { data: { full_name: name } }
-          });
-          if (error) {
-            errEl.textContent = error.message;
-            errEl.classList.remove('hidden');
-            return;
+        try {
+          if (state.authMode === 'signup') {
+            const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+            if (cred.user) {
+              await cred.user.updateProfile({ displayName: name });
+              await syncFirebaseUser(cred.user);
+            }
+            document.getElementById('authModal').classList.add('hidden');
+            showToast('Account created! +5 free credits added.');
+          } else {
+            await fbAuth.signInWithEmailAndPassword(email, password);
+            document.getElementById('authModal').classList.add('hidden');
+            showToast('Logged in successfully!');
           }
-          if (!data.session) {
-            errEl.textContent = 'Email confirmation is ON in Supabase. Confirm your email inbox or turn OFF "Confirm email" in Supabase Auth settings.';
-            errEl.classList.remove('hidden');
-            return;
-          }
-          await syncCloudSession();
-          document.getElementById('authModal').classList.add('hidden');
-          showToast('Account created! +5 free credits added.');
-        } else {
-          const { error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) {
-            errEl.textContent = error.message;
-            errEl.classList.remove('hidden');
-            return;
-          }
-          await syncCloudSession();
-          document.getElementById('authModal').classList.add('hidden');
-          showToast('Logged in successfully!');
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
         }
       }, true);
 
+      // Logout
       document.getElementById('logoutBtn').addEventListener('click', async (e) => {
         if (!isCloudEnabled()) return;
         e.stopImmediatePropagation();
-        await sb.auth.signOut();
-        await syncCloudSession();
+        await fbAuth.signOut();
         document.getElementById('authModal').classList.add('hidden');
         showToast('Logged out.');
       }, true);
 
+      // Submit UPI UTR
       document.getElementById('upiUtrForm').addEventListener('submit', async (e) => {
         if (!isCloudEnabled()) return;
         e.preventDefault();
@@ -2356,57 +2394,77 @@ Return strictly valid JSON with keys:
           showToast('Please enter a valid 12-digit UTR.');
           return;
         }
-        const { error } = await sb.from('upi_payments').insert({
-          user_id: cloudProfile.id,
-          email: cloudProfile.email,
-          user_name: cloudProfile.full_name || cloudProfile.email,
-          pack_name: state.pendingPack.name,
-          amount_inr: state.pendingPack.price,
-          credits: state.pendingPack.credits,
-          utr
-        });
-        if (error) {
-          showToast(error.message.includes('duplicate') ? 'This UTR was already submitted.' : error.message);
-          return;
-        }
-        // Fire-and-forget Telegram notification via Vercel API
-        fetch('/api/notify-telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userName: cloudProfile.full_name || cloudProfile.email,
+        try {
+          await fbDb.collection('upi_payments').add({
+            userId: cloudProfile.uid,
             email: cloudProfile.email,
+            userName: cloudProfile.fullName,
             packName: state.pendingPack.name,
-            price: state.pendingPack.price,
+            amountInr: state.pendingPack.price,
             credits: state.pendingPack.credits,
-            utr
-          })
-        }).catch(() => {});
+            utr,
+            status: 'pending',
+            createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+          });
 
-        await refreshCloudPayments();
-        renderUserPayments();
-        document.getElementById('upiModal').classList.add('hidden');
-        showToast('UTR submitted! Credits will be added once verified.');
+          fetch('/api/notify-telegram', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userName: cloudProfile.fullName,
+              email: cloudProfile.email,
+              packName: state.pendingPack.name,
+              price: state.pendingPack.price,
+              credits: state.pendingPack.credits,
+              utr
+            })
+          }).catch(() => {});
+
+          await refreshFirebasePayments();
+          renderUserPayments();
+          document.getElementById('upiModal').classList.add('hidden');
+          showToast('UTR submitted! Credits will be added once verified.');
+        } catch (err) {
+          showToast(err.message);
+        }
       }, true);
 
+      // Admin Approve / Reject via Firestore Transaction
       document.getElementById('adminRequestsList').addEventListener('click', async (e) => {
         if (!isCloudEnabled()) return;
         const btn = e.target.closest('.admin-act-btn');
         if (!btn) return;
         e.stopImmediatePropagation();
         const reqId = btn.dataset.reqId;
-        const fn = btn.dataset.adminAction === 'approve' ? 'approve_upi_payment' : 'reject_upi_payment';
-        const { error } = await sb.rpc(fn, { p_payment_id: reqId });
-        if (error) {
-          showToast(error.message);
-          return;
+        const action = btn.dataset.adminAction;
+        const payRef = fbDb.collection('upi_payments').doc(reqId);
+
+        try {
+          await fbDb.runTransaction(async (tx) => {
+            const paySnap = await tx.get(payRef);
+            if (!paySnap.exists || paySnap.data().status !== 'pending') {
+              throw new Error('Request already processed.');
+            }
+            const payData = paySnap.data();
+            if (action === 'approve') {
+              const userRef = fbDb.collection('users').doc(payData.userId);
+              const uSnap = await tx.get(userRef);
+              const currentCredits = uSnap.exists ? (uSnap.data().credits || 0) : 0;
+              tx.update(payRef, { status: 'approved' });
+              tx.update(userRef, { credits: currentCredits + payData.credits });
+            } else {
+              tx.update(payRef, { status: 'rejected' });
+            }
+          });
+          await syncFirebaseUser(fbAuth.currentUser);
+          renderAdminRequests();
+          showToast(action === 'approve' ? 'Approved! Credits added.' : 'Payment rejected.');
+        } catch (err) {
+          showToast(err.message);
         }
-        await syncCloudSession();
-        renderAdminRequests();
-        showToast(btn.dataset.adminAction === 'approve' ? 'Approved! Credits added.' : 'Payment rejected.');
       }, true);
 
-      // Wrap handleGenerateNotes to deduct real Supabase credits
+      // Wrap handleGenerateNotes to deduct Firestore credits (Admin = unlimited)
       const origGenerate = handleGenerateNotes;
       handleGenerateNotes = async function () {
         if (!isCloudEnabled()) return origGenerate();
@@ -2422,28 +2480,40 @@ Return strictly valid JSON with keys:
           showToast('Please enter at least one topic first.');
           return;
         }
-        if (cloudProfile.credits < validPages.length) {
-          showToast(`Need ${validPages.length} credits. Recharge via UPI in Pricing!`);
-          setView('pricing');
-          return;
+
+        let newBal = cloudProfile.credits;
+        if (!cloudProfile.isAdmin) {
+          if (cloudProfile.credits < validPages.length) {
+            showToast(`Need ${validPages.length} credits. Recharge via UPI in Pricing!`);
+            setView('pricing');
+            return;
+          }
+          const userRef = fbDb.collection('users').doc(cloudProfile.uid);
+          try {
+            newBal = await fbDb.runTransaction(async (tx) => {
+              const snap = await tx.get(userRef);
+              const cur = snap.exists ? (snap.data().credits || 0) : 0;
+              if (cur < validPages.length) throw new Error('Insufficient credits');
+              const updated = cur - validPages.length;
+              tx.update(userRef, { credits: updated });
+              return updated;
+            });
+          } catch (err) {
+            showToast(err.message);
+            return;
+          }
         }
-        const { data: newBal, error } = await sb.rpc('deduct_credits', { p_amount: validPages.length });
-        if (error) {
-          showToast(error.message);
-          return;
-        }
+
         await origGenerate();
-        // Sync exact server balance after generation
-        cloudProfile.credits = newBal;
-        state.users[cloudProfile.email].credits = newBal;
+        cloudProfile.credits = cloudProfile.isAdmin ? 999999 : newBal;
+        state.users[cloudProfile.email].credits = cloudProfile.credits;
         updateSummary();
       };
-      document.getElementById('generateNotesBtn').onclick = null;
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      attachCloudOverrides();
-      initCloudMode();
+      attachFirebaseOverrides();
+      initFirebaseMode();
     });
 
   </script>

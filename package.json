@@ -1,6 +1,5 @@
 {
-  "name": "scribnote-ai",
-  "version": "1.0.0",
-  "private": true,
-  "description": "AI Handwritten Exam Notes Generator ready for Vercel deployment"
+  "name": "scribnote-ai-firebase",
+  "version": "2.0.0",
+  "private": true
 }
