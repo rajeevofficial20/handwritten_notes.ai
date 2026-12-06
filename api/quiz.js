@@ -40,7 +40,6 @@ Random seed: ${seed}. Return strictly a valid JSON array of ${numQs} objects:
           generationConfig: { responseMimeType: 'application/json', temperature: 0.9 }
         })
       });
-
       if (!response.ok) continue;
       const json = await response.json();
       const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -49,9 +48,7 @@ Random seed: ${seed}. Return strictly a valid JSON array of ${numQs} objects:
       if (Array.isArray(parsed) && parsed.length) {
         return res.status(200).json({ questions: parsed });
       }
-    } catch (e) {
-      // Try next model
-    }
+    } catch (e) {}
   }
 
   return res.status(502).json({ error: 'Quiz generation failed' });

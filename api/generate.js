@@ -37,7 +37,6 @@ Return strictly valid JSON with keys:
           generationConfig: { responseMimeType: 'application/json' }
         })
       });
-
       if (!response.ok) continue;
       const json = await response.json();
       const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -46,9 +45,7 @@ Return strictly valid JSON with keys:
       if (parsed && parsed.definition && Array.isArray(parsed.points)) {
         return res.status(200).json(parsed);
       }
-    } catch (e) {
-      // Try next model
-    }
+    } catch (e) {}
   }
 
   return res.status(502).json({ error: 'All Gemini models failed' });
